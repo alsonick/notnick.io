@@ -1,7 +1,7 @@
 ---
 title: "Technologies I'm learning in 2023"
 date: "2023-01-05"
-description: "The list of technologies that I'm going to be learning throughout this year."
+description: "Technologies that I'm going to be learning."
 finished: true
 tag: "Technology"
 mins: "1"

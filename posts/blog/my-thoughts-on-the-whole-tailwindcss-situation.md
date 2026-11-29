@@ -1,7 +1,7 @@
 ---
-title: "My thoughts on the whole TailwindCSS situation"
+title: "The whole TailwindCSS situation"
 date: "2026-01-15"
-description: "TailwindCSS lays off 75% of staff members due to the impact of AI."
+description: "TailwindCSS lays off 75% of staff due to the impact of AI."
 tag: "Thoughts"
 mins: "3"
 finished: true

@@ -1,7 +1,7 @@
 ---
-title: "Why I'm obsessed with programming, and where that drive comes from"
+title: "Why I'm obsessed"
 date: "2026-06-10"
-description: "What drives my obsession with programming, from my upbringing to my goals."
+description: "What drives my obsession."
 finished: true
 tag: "Life"
 mins: "2"

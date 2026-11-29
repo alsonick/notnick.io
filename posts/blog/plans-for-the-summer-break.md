@@ -1,7 +1,7 @@
 ---
-title: "Plans for the summer break before my final year of university"
+title: "Plans for the summer break"
 date: "2026-06-05"
-description: "My second year of university is finally coming to an end, here are my plans for the summer break."
+description: "What I'll be up to during the summer break."
 finished: true
 tag: "Life"
 mins: "3"
@@ -9,7 +9,7 @@ last_updated_date: "2026-06-15"
 filter: "Life"
 ---
 
-## Plans for the summer break before my final year of university
+## Plans for the summer break
 
 My second year of university is now coming to an end, and the well-deserved summer break is fast approaching. In this post, I'd like to share what I'll be getting up to over the summer and some of the goals and opportunities I'm looking forward to during the break.
 
