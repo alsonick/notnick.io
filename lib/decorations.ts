@@ -18,18 +18,21 @@ const SNOW_COLOURS = [
 ];
 
 /**
- * Pumpkins through October and snow through December. `?decoration=halloween`
- * or `?decoration=christmas` previews either one out of season.
+ * Pumpkins through October. `?decoration=halloween` previews them out of
+ * season.
+ *
+ * The December snow is the embed.im script in Seo.tsx instead (which also
+ * honours `?decoration=christmas`), so it isn't returned here; doing both
+ * would snow twice. The "christmas" overlay above still works if that changes.
  */
 export const seasonalDecoration = (
   date: Date,
   override: unknown,
 ): Decoration | null => {
-  if (override === "halloween" || override === "christmas") return override;
+  if (override === "halloween") return override;
 
   const month = date.getMonth() + 1;
   if (month === 10) return "halloween";
-  if (month === 12) return "christmas";
   return null;
 };
 
