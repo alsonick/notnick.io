@@ -1101,6 +1101,27 @@ html:not(.dark) .hljs-formula {
   opacity: 0;
 }
 
+/* The December snow comes from the embed.im script in Seo.tsx. It's shown
+   only once lib/decorations.ts says so (data-snow on <html>), which it never
+   does for a reader who turned it off or asked for reduced motion, and it
+   fades both ways with the Control+D shortcut like the pumpkins. Hidden
+   outright once faded, so its 200 flakes stop costing anything. */
+#embedim--snow {
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 700ms ease,
+    visibility 0s linear 700ms;
+}
+
+html[data-snow="on"] #embedim--snow {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 700ms ease,
+    visibility 0s;
+}
+
 #decorations > span {
   position: absolute;
   top: 0;

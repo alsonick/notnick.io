@@ -18,23 +18,27 @@ const SNOW_COLOURS = [
 ];
 
 /**
- * Pumpkins through October. `?decoration=halloween` previews them out of
- * season.
- *
- * The December snow is the embed.im script in Seo.tsx instead (which also
- * honours `?decoration=christmas`), so it isn't returned here; doing both
- * would snow twice. The "christmas" overlay above still works if that changes.
+ * Pumpkins through October and snow through December. `?decoration=halloween`
+ * or `?decoration=christmas` previews either one out of season.
  */
 export const seasonalDecoration = (
   date: Date,
   override: unknown,
 ): Decoration | null => {
-  if (override === "halloween") return override;
+  if (override === "halloween" || override === "christmas") return override;
 
   const month = date.getMonth() + 1;
   if (month === 10) return "halloween";
+  if (month === 12) return "christmas";
   return null;
 };
+
+// The snow is the embed.im script loaded in Seo.tsx, which adds its own
+// #embedim--snow layer whenever it gets round to loading. Rather than chase
+// that element, this attribute on <html> says whether it should be seen, and
+// globals.css fades it to match, whenever it turns up. It stays hidden until
+// set, so a reader who turned the snow off never sees it flash on first.
+const SNOW_ATTRIBUTE = "data-snow";
 
 /** macOS gets Control+D; everywhere else Ctrl+D is the browser's bookmark key. */
 export const isMacPlatform = () =>
@@ -147,6 +151,11 @@ let hideTimer: ReturnType<typeof setTimeout> | undefined;
 export const showDecoration = (kind: Decoration) => {
   clearTimeout(hideTimer);
 
+  if (kind === "christmas") {
+    document.documentElement.setAttribute(SNOW_ATTRIBUTE, "on");
+    return;
+  }
+
   let container = document.getElementById(CONTAINER_ID);
   if (container && container.dataset.decoration !== kind) {
     container.remove();
@@ -166,6 +175,8 @@ export const showDecoration = (kind: Decoration) => {
 
 /** Fades the overlay out, then takes it out of rendering so it costs nothing. */
 export const hideDecoration = () => {
+  document.documentElement.removeAttribute(SNOW_ATTRIBUTE);
+
   const container = document.getElementById(CONTAINER_ID);
   if (!container) return;
 
