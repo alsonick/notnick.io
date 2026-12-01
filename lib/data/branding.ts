@@ -38,4 +38,10 @@ export const BRANDING: BrandingSource[] = [
     ext: "png",
     name: "Large Banner",
   },
+  {
+    id: generateRandomId(),
+    path: "/branding/New_Banner_Small",
+    ext: "png",
+    name: "New Banner Small",
+  },
 ];
