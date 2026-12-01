@@ -11,6 +11,7 @@ export const PROFESSION = "Aspiring Network Engineer";
 export const CDN = "https://cdn.notnick.io/images";
 export const BLOGS_DIR = `posts${page.blog.path}`;
 export const NOTES_DIR = `posts${page.note.path}`;
+export const CHRISTMAS_AVATAR = "Christmas_Sig";
 export const UNIVERSITY = "University of Kent";
 export const DISCORD_ID = "463449066672619520";
 export const SECONDARY_THEME_COLOR = "#25A244";

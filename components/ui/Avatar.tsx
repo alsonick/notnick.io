@@ -1,10 +1,16 @@
-import { AVATAR, AVATAR_FILE_EXTENSION, CDN } from "../../lib/constants";
+import {
+  AVATAR,
+  AVATAR_FILE_EXTENSION,
+  CDN,
+  CHRISTMAS_AVATAR,
+} from "../../lib/constants";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { FiX } from "react-icons/fi";
 import { Border } from "./Border";
 
 // Next.js
+import { useRouter } from "next/router";
 import Image from "next/image";
 
 interface Props {
@@ -93,11 +99,26 @@ export const Avatar = (props: Props) => {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  const src = `${CDN}/branding/${AVATAR}.${AVATAR_FILE_EXTENSION}`;
+  const { query, isReady } = useRouter();
+  const [isChristmas, setIsChristmas] = useState(false);
+
+  const src = `${CDN}/branding/${
+    isChristmas ? CHRISTMAS_AVATAR : AVATAR
+  }.${AVATAR_FILE_EXTENSION}`;
 
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // The festive avatar through December (or with ?decoration=christmas, like
+  // the snow). Decided in the browser, since the page itself was built ahead
+  // of time and the month it was built in says nothing about today's.
+  useEffect(() => {
+    if (!isReady) return;
+    setIsChristmas(
+      new Date().getMonth() === 11 || query.decoration === "christmas",
+    );
+  }, [isReady, query.decoration]);
 
   const close = useCallback(() => {
     setClosing(true);
