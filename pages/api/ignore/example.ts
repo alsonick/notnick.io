@@ -19,6 +19,9 @@ export default function handler(req: NextApiRequest, res: NextApiResponse) {
         {
           name: "Thanushan",
         },
+        {
+          name: "Harry",
+        },
       ],
     },
   });
