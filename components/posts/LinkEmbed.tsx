@@ -90,6 +90,7 @@ export const LinkEmbed = (props: Props) => {
                   event.currentTarget.style.display = "none";
                 }}
                 src={preview.favicon}
+                referrerPolicy="no-referrer"
                 loading="lazy"
                 alt=""
               />
@@ -112,7 +113,14 @@ export const LinkEmbed = (props: Props) => {
         <picture>
           <img
             className="mt-3 max-h-80 w-full rounded object-cover"
+            onError={(event) => {
+              // A site that still refuses the image costs the picture, not a broken box.
+              event.currentTarget.style.display = "none";
+            }}
             src={preview.image}
+            // Hotlink protection (Cloudflare's included) turns away an image request
+            // that names another site as its referrer, but lets one with none through.
+            referrerPolicy="no-referrer"
             loading="lazy"
             alt=""
           />

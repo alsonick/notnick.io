@@ -30,7 +30,7 @@ export const CommunityCard = () => {
             <span className="text-[0.65rem] font-semibold uppercase tracking-[0.15em] text-[#4752C4] dark:text-[#7984F5]">
               Discord Community
             </span>
-            <h3 className="text-2xl font-bold dark:text-white">
+            <h3 className="text-2xl font-bold text-black dark:text-white">
               Nicholas F&amp;F
             </h3>
             <Text>Friends &amp; Family</Text>

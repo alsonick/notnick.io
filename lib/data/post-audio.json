@@ -14,11 +14,11 @@
     "timingsFor": "9433458f26bd2dd7"
   },
   "blog/deleting-social-media": {
-    "hash": "507ab756eb7ae3ea",
-    "duration": 154,
+    "hash": "2372a61251724a0d",
+    "duration": 145,
     "src": "/audio/blog/deleting-social-media.mp3",
     "timings": "/audio/blog/deleting-social-media.json",
-    "timingsFor": "507ab756eb7ae3ea"
+    "timingsFor": "2372a61251724a0d"
   },
   "blog/how-i-learn-programming": {
     "hash": "11eb9171e918ddd1",
@@ -42,18 +42,18 @@
     "timingsFor": "cd3bc6769292902a"
   },
   "blog/my-thoughts-on-the-whole-tailwindcss-situation": {
-    "hash": "290da4414c71a0a6",
-    "duration": 183,
+    "hash": "36df1b64b9a3a0a6",
+    "duration": 180,
     "src": "/audio/blog/my-thoughts-on-the-whole-tailwindcss-situation.mp3",
     "timings": "/audio/blog/my-thoughts-on-the-whole-tailwindcss-situation.json",
-    "timingsFor": "290da4414c71a0a6"
+    "timingsFor": "36df1b64b9a3a0a6"
   },
   "blog/plans-for-the-summer-break": {
-    "hash": "234bd09444643f4a",
-    "duration": 183,
+    "hash": "17d43010201ee4cb",
+    "duration": 196,
     "src": "/audio/blog/plans-for-the-summer-break.mp3",
     "timings": "/audio/blog/plans-for-the-summer-break.json",
-    "timingsFor": "234bd09444643f4a"
+    "timingsFor": "17d43010201ee4cb"
   },
   "blog/reflecting-on-2022": {
     "hash": "41c04f54bd92c9f5",
@@ -76,26 +76,12 @@
     "timings": "/audio/blog/technologies-im-learning-in-2023.json",
     "timingsFor": "863b5624e8d4ab65"
   },
-  "blog/what-you-should-do-in-university-to-prepare-for-the-job-market": {
-    "hash": "e42cc0dd2adf25a3",
-    "duration": 203,
-    "src": "/audio/blog/what-you-should-do-in-university-to-prepare-for-the-job-market.mp3",
-    "timings": "/audio/blog/what-you-should-do-in-university-to-prepare-for-the-job-market.json",
-    "timingsFor": "e42cc0dd2adf25a3"
-  },
   "blog/why-im-obsessed": {
-    "hash": "99566788acb6d092",
-    "duration": 133,
+    "hash": "5b7e6dd1928d0771",
+    "duration": 124,
     "src": "/audio/blog/why-im-obsessed.mp3",
     "timings": "/audio/blog/why-im-obsessed.json",
-    "timingsFor": "99566788acb6d092"
-  },
-  "note/merge-sort": {
-    "hash": "1aaa0095ea0a48be",
-    "duration": 337,
-    "src": "/audio/note/merge-sort.mp3",
-    "timings": "/audio/note/merge-sort.json",
-    "timingsFor": "1aaa0095ea0a48be"
+    "timingsFor": "5b7e6dd1928d0771"
   },
   "note/subnetting-explained-in-computer-networking": {
     "hash": "6b976945be0ea4ca",
@@ -103,5 +89,12 @@
     "src": "/audio/note/subnetting-explained-in-computer-networking.mp3",
     "timings": "/audio/note/subnetting-explained-in-computer-networking.json",
     "timingsFor": "6b976945be0ea4ca"
+  },
+  "blog/reflecting-on-2026": {
+    "hash": "3592f1aeed2adea7",
+    "duration": 144,
+    "src": "/audio/blog/reflecting-on-2026.mp3",
+    "timings": "/audio/blog/reflecting-on-2026.json",
+    "timingsFor": "3592f1aeed2adea7"
   }
 }

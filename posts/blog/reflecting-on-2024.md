@@ -1,7 +1,7 @@
 ---
 title: "Reflecting on 2024"
 date: "2024-12-23"
-description: "Reflecting on this year"
+description: "Reflecting on this year."
 tag: "Reflecting"
 mins: "1"
 finished: true
