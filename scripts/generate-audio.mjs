@@ -11,22 +11,33 @@
 // frontmatter. The audio lands in public/audio/<type>/<slug>.mp3 and its
 // length in lib/data/post-audio.json, which the post page reads.
 //
-// Each recording is then transcribed with word timestamps, and the result
-// saved next to it as <slug>.json, which is what lets the post page highlight
-// the words as they're read ("Follow along"). Posts whose audio already
-// exists only get this step, so adding timings never re-records anything.
+// Each paragraph and heading is recorded on its own, and each list as one
+// piece. The pieces are decoded, trimmed of the quiet at their ends, joined
+// with pauses of a set length, and encoded as one MP3 (which needs ffmpeg:
+// `brew install ffmpeg`). Each piece is transcribed with word timestamps as
+// it's made, which does two jobs: a piece the voice skipped words of (it
+// sometimes drops a short last sentence) is recorded again, and it times every
+// word, saved next to the audio as <slug>.json, which is what lets the post
+// page highlight the words as they're read ("Follow along"). Where each piece,
+// and each item of a list, starts is measured from the sound itself, so a
+// stretch the transcriber timed badly can't pull later words out of step.
+//
+// Posts whose audio already exists but has no timings only get timed (as one
+// whole recording), so adding timings never re-records anything.
 
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import path from "node:path";
 import fs from "node:fs";
+import os from "node:os";
+import { spawnSync } from "node:child_process";
 import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import { unified } from "unified";
 import matter from "gray-matter";
 import "dotenv/config";
 // TypeScript, run by Node's built-in type stripping. Shared with the post page.
-import { alignWords } from "../lib/utils/align-words.ts";
+import { alignWords, normalizeWord } from "../lib/utils/align-words.ts";
 
 const ROOT = process.cwd();
 const TYPES = ["blog", "note"];
@@ -39,10 +50,32 @@ const INSTRUCTIONS =
   "Read this blog post aloud in a calm, natural, conversational tone, the way " +
   "the author would read their own writing. Pause briefly between sections.";
 
-// The speech endpoint caps a single request's input, so longer posts are read
-// in pieces and the pieces joined. MP3 frames stand alone, so joining the
-// files end to end plays back as one track.
+// The speech endpoint caps a single request's input, so a paragraph (or list)
+// longer than this is read a few sentences (or items) at a time.
 const CHUNK_CHARS = 3000;
+
+// The silence between one piece's last word and the next one's first, in
+// seconds, by what the first piece is; and between the parts of a paragraph
+// or list too long to read in one go. Inside a list the voice sets its own.
+const PAUSE = { heading: 0.75, paragraph: 0.6, list: 0.6, continued: 0.3 };
+
+// The audio's format throughout: what the speech endpoint sends back.
+const RATE = 24000;
+const BITRATE = "128k";
+
+// Sound quieter than this (RMS over 10ms, in dBFS) counts as silence. The
+// voice is recorded clean, so its pauses sit far below it.
+const SILENCE_DB = -45;
+const WINDOW = RATE / 100;
+// Kept either side of the speech when a piece is trimmed, so the soft start
+// of a word or the tail of an "s" isn't clipped.
+const KEEP_BEFORE = 0.04;
+const KEEP_AFTER = 0.1;
+
+// How many times a piece is recorded before settling for its best take, and
+// how many pieces are in flight at once.
+const ATTEMPTS = 3;
+const CONCURRENCY = 4;
 
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
@@ -118,7 +151,9 @@ const metaFenceLength = (children, start) => {
   return 0;
 };
 
-const childBlocks = (children = []) => {
+// Each block is { text, kind }: kind is "heading", "paragraph" or "item" (a
+// list item), which sets the pause after it.
+const childBlocks = (children = [], kind = "paragraph") => {
   const blocks = [];
   for (let i = 0; i < children.length; i++) {
     const skip = metaFenceLength(children, i);
@@ -126,16 +161,16 @@ const childBlocks = (children = []) => {
       i += skip - 1;
       continue;
     }
-    blocks.push(...blocksOf(children[i]));
+    blocks.push(...blocksOf(children[i], kind));
   }
   return blocks;
 };
 
-const blocksOf = (node) => {
+const blocksOf = (node, kind = "paragraph") => {
   switch (node.type) {
     case "heading": {
       const text = tidy(inlineText(node));
-      return text ? [endSentence(text)] : [];
+      return text ? [{ text: endSentence(text), kind: "heading" }] : [];
     }
     case "paragraph": {
       const text = tidy(
@@ -144,8 +179,10 @@ const blocksOf = (node) => {
           .filter((line) => !isDirective(line.trim()))
           .join(" "),
       );
-      return text ? [text] : [];
+      return text ? [{ text, kind }] : [];
     }
+    case "listItem":
+      return childBlocks(node.children, "item");
     // Code, tables, raw HTML (embeds, <audio>, <img>), images, rules and
     // footnote bodies don't make sense spoken.
     case "code":
@@ -157,43 +194,90 @@ const blocksOf = (node) => {
     case "yaml":
       return [];
     default:
-      return childBlocks(node.children);
+      return childBlocks(node.children, kind);
   }
 };
 
-export const extractSpeech = (markdown, title) => {
+/** The post as the blocks to read, the title first. */
+export const extractBlocks = (markdown, title) => {
   const tree = unified().use(remarkParse).use(remarkGfm).parse(markdown);
-  const blocks = blocksOf(tree).map((b) =>
-    /[.!?:;,)"'”’]$/.test(b) ? b : `${b}.`,
-  );
+  const blocks = blocksOf(tree).map((b) => ({
+    ...b,
+    text: /[.!?:;,)"'”’]$/.test(b.text) ? b.text : `${b.text}.`,
+  }));
 
   // Most posts open with a heading that repeats the title.
   const heading = endSentence(tidy(title));
-  if (blocks[0]?.toLowerCase() === heading.toLowerCase()) blocks.shift();
+  if (blocks[0]?.text.toLowerCase() === heading.toLowerCase()) blocks.shift();
 
-  return [heading, ...blocks].join("\n\n");
+  return [{ text: heading, kind: "heading" }, ...blocks];
 };
 
-const chunk = (text) => {
-  const pieces = text
-    .split("\n\n")
-    .flatMap((block) =>
-      block.length <= CHUNK_CHARS
-        ? [block]
-        : (block.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? [block]),
-    );
+/** Everything read aloud, a blank line between blocks. */
+export const extractSpeech = (markdown, title) =>
+  extractBlocks(markdown, title)
+    .map((b) => b.text)
+    .join("\n\n");
 
-  const chunks = [];
-  let current = "";
-  for (const piece of pieces) {
-    if (current && current.length + piece.length + 2 > CHUNK_CHARS) {
-      chunks.push(current);
-      current = "";
-    }
-    current = current ? `${current}\n\n${piece}` : piece;
+const words = (text) => text.split(/\s+/).filter(Boolean);
+
+/**
+ * The blocks as the pieces they're recorded in. Each heading and paragraph is
+ * a piece; a run of list items is one piece read as a list, one item a line,
+ * which keeps the voice's natural rhythm through it. Anything longer than one
+ * request can take is split, a paragraph between sentences and a list between
+ * items. Each piece's `segments` are its words, one array per item (or just
+ * one, for a paragraph).
+ */
+export const piecesOf = (blocks) => {
+  const groups = [];
+  for (const block of blocks) {
+    const last = groups.at(-1);
+    if (block.kind === "item" && last?.kind === "list") last.items.push(block.text);
+    else if (block.kind === "item") groups.push({ kind: "list", items: [block.text] });
+    else groups.push({ kind: block.kind, items: [block.text] });
   }
-  if (current) chunks.push(current);
-  return chunks;
+
+  const pieces = [];
+  for (const group of groups) {
+    // What one request reads: whole items, or a paragraph's sentences.
+    const units =
+      group.kind === "list" || group.items[0].length <= CHUNK_CHARS
+        ? group.items
+        : (group.items[0].match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? group.items)
+            .map((sentence) => sentence.trim())
+            .filter(Boolean);
+
+    const parts = [];
+    let current = [];
+    let length = 0;
+    for (const unit of units) {
+      if (current.length && length + unit.length > CHUNK_CHARS) {
+        parts.push(current);
+        current = [];
+        length = 0;
+      }
+      current.push(unit);
+      length += unit.length + 1;
+    }
+    if (current.length) parts.push(current);
+
+    parts.forEach((part, i) => {
+      const isList = group.kind === "list";
+      pieces.push({
+        kind: group.kind,
+        text: part.join(isList ? "\n" : " "),
+        segments: isList ? part.map(words) : [part.flatMap(words)],
+        continues: i < parts.length - 1,
+      });
+    });
+  }
+
+  // Splitting mustn't lose or reorder a word.
+  const before = blocks.flatMap((b) => words(b.text)).join(" ");
+  const after = pieces.flatMap((p) => p.segments.flat()).join(" ");
+  if (before !== after) throw new Error("Splitting the post into pieces lost words");
+  return pieces;
 };
 
 // ---------------------------------------------------------------------------
@@ -246,10 +330,97 @@ export const mp3Frames = (buf) => {
     const padding = (b2 >> 1) & 1;
     const length = Math.floor(((samples / 8) * bitrate) / sampleRate) + padding;
 
-    frames.push({ offset: i, length, seconds: samples / sampleRate });
+    frames.push({ offset: i, length, seconds: samples / sampleRate, bitrate, sampleRate, samples });
     i += length;
   }
   return frames;
+};
+
+// ---------------------------------------------------------------------------
+// Decoded audio: 16-bit mono samples at RATE, through ffmpeg
+
+const ffmpeg = (args, input) => {
+  const run = spawnSync("ffmpeg", ["-v", "error", ...args], {
+    input,
+    maxBuffer: 1 << 30,
+  });
+  if (run.error?.code === "ENOENT") {
+    throw new Error("ffmpeg isn't installed, and recording needs it: brew install ffmpeg");
+  }
+  if (run.status !== 0) throw new Error(`ffmpeg: ${run.stderr.toString()}`);
+  return run.stdout;
+};
+
+const decode = (mp3) => {
+  const raw = ffmpeg(["-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", `${RATE}`, "pipe:1"], mp3);
+  return new Int16Array(raw.buffer, raw.byteOffset, raw.length >> 1).slice();
+};
+
+/** Samples as one MP3, written through a file so it gets a proper header. */
+const encode = (samples) => {
+  const out = path.join(os.tmpdir(), `post-audio-${process.pid}-${Date.now()}.mp3`);
+  try {
+    ffmpeg(
+      ["-f", "s16le", "-ar", `${RATE}`, "-ac", "1", "-i", "pipe:0",
+        "-c:a", "libmp3lame", "-b:a", BITRATE, "-y", out],
+      Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength),
+    );
+    return fs.readFileSync(out);
+  } finally {
+    fs.rmSync(out, { force: true });
+  }
+};
+
+/** Samples as a WAV file, for the transcriber. */
+const wav = (samples) => {
+  const data = Buffer.from(samples.buffer, samples.byteOffset, samples.byteLength);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20); // PCM
+  header.writeUInt16LE(1, 22); // mono
+  header.writeUInt32LE(RATE, 24);
+  header.writeUInt32LE(RATE * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+};
+
+/**
+ * Where there's sound: the first and last moment of it, and every quiet
+ * stretch in between, in seconds.
+ */
+const findSpeech = (samples) => {
+  const threshold = 32768 * 10 ** (SILENCE_DB / 20);
+  const loud = [];
+  for (let at = 0; at < samples.length; at += WINDOW) {
+    let sum = 0;
+    const end = Math.min(samples.length, at + WINDOW);
+    for (let i = at; i < end; i++) sum += samples[i] * samples[i];
+    loud.push(Math.sqrt(sum / (end - at)) > threshold);
+  }
+  const first = loud.indexOf(true);
+  if (first === -1) return null;
+  const last = loud.lastIndexOf(true);
+
+  const gaps = [];
+  let quietFrom = -1;
+  for (let w = first; w <= last; w++) {
+    if (!loud[w] && quietFrom === -1) quietFrom = w;
+    if (loud[w] && quietFrom !== -1) {
+      gaps.push({ start: (quietFrom * WINDOW) / RATE, end: (w * WINDOW) / RATE });
+      quietFrom = -1;
+    }
+  }
+  return {
+    start: (first * WINDOW) / RATE,
+    end: ((last + 1) * WINDOW) / RATE,
+    gaps,
+  };
 };
 
 export const mp3Duration = (buf) =>
@@ -317,12 +488,17 @@ const openai = async (endpoint, makeBody, attempt = 1) => {
   throw new Error(`OpenAI ${res.status}: ${text}`);
 };
 
+// Emoji are left out of what's sent to be read: the voice either skips them
+// or names them ("folded hands"), and neither helps. They stay in the text the
+// timings are made against, where they just never get matched.
+const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}]/gu;
+
 const speak = async (input) => {
   const res = await openai("audio/speech", () =>
     JSON.stringify({
       model: MODEL,
       voice: VOICE,
-      input,
+      input: input.replace(EMOJI, "").replace(/\s+([.!?,;:])/g, "$1"),
       response_format: "mp3",
       // Only the gpt-4o TTS models take a direction on how to read.
       ...(MODEL.startsWith("gpt-") ? { instructions: INSTRUCTIONS } : {}),
@@ -339,19 +515,24 @@ const MAX_UPLOAD = 24 * 1024 * 1024;
  * per word. It's told nothing about the text: its job is the timing, and the
  * words it hears are lined back up with the post's own afterwards.
  */
+const transcribeFile = async (buf, type, name, at = 0) => {
+  const res = await openai("audio/transcriptions", () => {
+    const form = new FormData();
+    form.append("file", new Blob([buf], { type }), name);
+    form.append("model", "whisper-1");
+    form.append("response_format", "verbose_json");
+    form.append("timestamp_granularities[]", "word");
+    return form;
+  });
+  const { words: heard = [] } = await res.json();
+  return heard.map((w) => ({ word: w.word, start: w.start + at, end: w.end + at }));
+};
+
+/** A whole MP3, in parts if it's too big to send at once. */
 const transcribe = async (audio) => {
   const heard = [];
   for (const piece of splitMp3(audio, MAX_UPLOAD)) {
-    const res = await openai("audio/transcriptions", () => {
-      const form = new FormData();
-      form.append("file", new Blob([piece.buf], { type: "audio/mpeg" }), "audio.mp3");
-      form.append("model", "whisper-1");
-      form.append("response_format", "verbose_json");
-      form.append("timestamp_granularities[]", "word");
-      return form;
-    });
-    const { words = [] } = await res.json();
-    for (const w of words) heard.push({ word: w.word, start: w.start + piece.at });
+    heard.push(...(await transcribeFile(piece.buf, "audio/mpeg", "audio.mp3", piece.at)));
   }
   return heard;
 };
@@ -359,16 +540,8 @@ const transcribe = async (audio) => {
 // A word that ends a sentence: "done.", "really?!", "(see above).", "“no.”"
 const SENTENCE_END = /[.!?]["'”’)\]]*$/;
 
-/**
- * The timings the post page follows along with: each word of the spoken
- * text, when it starts, and which words start a sentence. Words the
- * transcriber heard differently (numbers, names) are given times spread
- * evenly between their neighbours.
- */
-export const buildTimings = (text, heard, duration) => {
-  const blocks = text.split("\n\n").map((b) => b.split(/\s+/).filter(Boolean));
-  const words = blocks.flat();
-
+/** Index of the first word of each sentence, across all the blocks. */
+const sentenceStarts = (blocks) => {
   const sentences = [];
   let index = 0;
   for (const block of blocks) {
@@ -377,35 +550,304 @@ export const buildTimings = (text, heard, duration) => {
     });
     index += block.length;
   }
+  return sentences;
+};
 
-  const pairs = alignWords(
-    words,
-    heard.map((h) => h.word),
-  );
-  const starts = Array.from(pairs, (j) => (j === -1 ? null : heard[j].start));
-
-  // Fill the gaps, with the start and end of the recording as the outer edges.
+/**
+ * Gives every word without a time one between its timed neighbours, in
+ * proportion to how long the words are, so a long word gets longer than "a".
+ * `from` and `to` are the outer edges, for words before the first timed one
+ * and after the last.
+ */
+const fillGaps = (starts, words, from, to) => {
+  const weight = (w) => normalizeWord(w).length + 1;
   let before = -1;
   for (let i = 0; i <= starts.length; i++) {
     if (i < starts.length && starts[i] === null) continue;
-    const from = before === -1 ? 0 : starts[before];
-    const to = i === starts.length ? duration : starts[i];
-    for (let k = before + 1; k < i; k++) {
-      starts[k] = from + ((to - from) * (k - before)) / (i - before);
+    if (i - before > 1) {
+      // Words before+1 … i-1 have no time. They, and the timed word before
+      // them, share the stretch up to the next timed word.
+      const first = before === -1 ? 0 : before;
+      const left = before === -1 ? from : starts[before];
+      const right = i === starts.length ? to : starts[i];
+      const span = words.slice(first, i).map(weight);
+      const total = span.reduce((a, b) => a + b, 0);
+      let run = 0;
+      for (let k = first; k < i; k++) {
+        if (k > before) starts[k] = left + ((right - left) * run) / total;
+        run += span[k - first];
+      }
     }
     before = i;
   }
-
-  // Whisper occasionally puts a word a touch before the one it follows.
   for (let i = 1; i < starts.length; i++) {
     starts[i] = Math.max(starts[i], starts[i - 1]);
   }
+  return starts;
+};
+
+/**
+ * How well a recording of `text` matches it, going by what the transcriber
+ * heard: the share of the words it heard, whether it heard the last few
+ * (the voice's usual slip is stopping early), and whether it heard far more
+ * than was written (the voice ad-libbing).
+ */
+const checkTake = (text, heard) => {
+  const expected = words(text);
+  const pairs = alignWords(
+    expected,
+    heard.map((h) => h.word),
+  );
+  const matchable = expected
+    .map((w, i) => (normalizeWord(w) ? i : -1))
+    .filter((i) => i !== -1);
+  const matched = matchable.filter((i) => pairs[i] !== -1).length;
+  const share = matchable.length ? matched / matchable.length : 1;
+  const tail = matchable.slice(-3);
+  const heardEnd = tail.length === 0 || tail.some((i) => pairs[i] !== -1);
+  const extra = heard.length > matchable.length * 1.5 + 3;
+
+  // Very short pieces are hard for the transcriber, so ask less of them.
+  const ok =
+    !extra &&
+    (matchable.length <= 2 ? matched > 0 : share >= 0.6 && heardEnd);
+  return { ok, share, pairs, score: share + (heardEnd ? 1 : 0) - (extra ? 2 : 0) };
+};
+
+/**
+ * Records one piece, trims the quiet off its ends, and transcribes it; and
+ * records it again (up to ATTEMPTS times) if words went missing, keeping the
+ * best take.
+ */
+const recordPiece = async (piece, label) => {
+  let best = null;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const decoded = decode(await speak(piece.text));
+    const found = findSpeech(decoded);
+    const from = found ? Math.max(0, Math.floor((found.start - KEEP_BEFORE) * RATE)) : 0;
+    const to = found
+      ? Math.min(decoded.length, Math.ceil((found.end + KEEP_AFTER) * RATE))
+      : decoded.length;
+    const samples = decoded.subarray(from, to);
+    // Measured again on the trimmed audio, so its times line up with it.
+    const speech = findSpeech(samples) ?? { start: 0, end: samples.length / RATE, gaps: [] };
+    const heard = await transcribeFile(wav(samples), "audio/wav", "audio.wav");
+
+    const check = checkTake(piece.text, heard);
+    if (!best || check.score > best.check.score) best = { samples, speech, heard, check };
+    if (check.ok) break;
+    console.log(
+      `  ${label}: take ${attempt} missed words (heard ${Math.round(check.share * 100)}%)` +
+        `${attempt < ATTEMPTS ? ", recording again" : ", keeping the best take"}: ` +
+        `"${piece.text.slice(0, 60).replace(/\n/g, " / ")}${piece.text.length > 60 ? "…" : ""}"`,
+    );
+  }
+  return best;
+};
+
+// A quiet stretch at least this long is a pause between words; anything
+// shorter is the hush inside one (the stop in "shipped").
+const PAUSE_AT_LEAST = 0.15;
+
+// A word that a pause most likely comes before: after punctuation, or the
+// first word of a list item.
+const AFTER_PUNCTUATION = /[,.!?:;)"'”’—–]$/;
+
+// For pairing pauses with words (see pieceStarts), in seconds of how far the
+// transcriber's time is from the pause: what a word not after punctuation
+// adds, what leaving a pause unpaired costs, and the furthest it can be off.
+const UNLIKELY = 0.3;
+const UNPAIRED = 0.8;
+const MAX_OFF = 1.5;
+
+/**
+ * When each word of a piece starts, in seconds from the start of the piece.
+ *
+ * The transcriber's times are close but can be late by most of a second after
+ * a pause, or give two words the same start. The sound itself is exact about
+ * one thing: where each pause ends, a word begins. So each pause is paired
+ * with the word it most likely comes before, going by the transcriber's rough
+ * times (words after punctuation first, the longest pauses first, always in
+ * order), and that word starts exactly where the sound comes back. The other
+ * words keep the transcriber's time where it fits between those, and the rest
+ * are spaced out by length.
+ */
+const pieceStarts = (piece, take) => {
+  const all = piece.segments.flat();
+  const { speech } = take;
+
+  const heardAt = Array.from(take.check.pairs, (j) =>
+    j === -1 ? null : take.heard[j].start,
+  );
+  for (let k = 1; k < heardAt.length; k++) {
+    if (heardAt[k] !== null && heardAt[k - 1] !== null && heardAt[k] - heardAt[k - 1] < 0.06) {
+      heardAt[k] = null;
+    }
+  }
+  const rough = fillGaps([...heardAt], all, speech.start, speech.end);
+
+  const itemStarts = new Set();
+  let index = 0;
+  for (const segment of piece.segments) {
+    itemStarts.add(index);
+    index += segment.length;
+  }
+  const likely = all.map(
+    (_, i) => i > 0 && (itemStarts.has(i) || AFTER_PUNCTUATION.test(all[i - 1])),
+  );
+
+  // Every real pause ends where some word begins. Pair the pauses with the
+  // words, in order, so that the transcriber's times are off by as little as
+  // possible in all, a word not after punctuation counting as a little
+  // further off, and a pause left unpaired costing more than any likely
+  // pairing (dynamic programming, like lining up two sequences).
+  const pauses = speech.gaps.filter((g) => g.end - g.start >= PAUSE_AT_LEAST);
+  const P = pauses.length;
+  const W = all.length;
+  const cost = (p, w) => {
+    // The transcriber tends to start the word after a pause where the pause
+    // begins, so anywhere in the pause counts as right on it.
+    const { start, end } = pauses[p];
+    const off = rough[w] < start ? start - rough[w] : Math.max(0, rough[w] - end);
+    return off > MAX_OFF ? Infinity : off + (likely[w] ? 0 : UNLIKELY);
+  };
+  // best[p][w]: least cost with the first p pauses placed among words 1 … w-1.
+  const best = new Float64Array((P + 1) * (W + 1)).fill(Infinity);
+  const how = new Uint8Array((P + 1) * (W + 1)); // 1 word unused, 2 paired, 3 pause skipped
+  const at = (p, w) => p * (W + 1) + w;
+  best[at(0, 1)] = 0;
+  for (let p = 0; p <= P; p++) {
+    for (let w = 1; w <= W; w++) {
+      const here = best[at(p, w)];
+      if (here === Infinity) continue;
+      if (w < W && here < best[at(p, w + 1)]) {
+        best[at(p, w + 1)] = here;
+        how[at(p, w + 1)] = 1;
+      }
+      if (p < P && w < W && here + cost(p, w) < best[at(p + 1, w + 1)]) {
+        best[at(p + 1, w + 1)] = here + cost(p, w);
+        how[at(p + 1, w + 1)] = 2;
+      }
+      if (p < P && here + UNPAIRED < best[at(p + 1, w)]) {
+        best[at(p + 1, w)] = here + UNPAIRED;
+        how[at(p + 1, w)] = 3;
+      }
+    }
+  }
+  const anchors = new Map([[0, speech.start]]);
+  for (let p = P, w = W; p > 0 || w > 1; ) {
+    const step = how[at(p, w)];
+    if (step === 2) anchors.set(w - 1, pauses[p - 1].end);
+    if (step === 1) w--;
+    else if (step === 2) (p--, w--);
+    else if (step === 3) p--;
+    else break;
+  }
+
+  // Between two anchors, a transcriber's time outside them is wrong.
+  const fixed = [...anchors].sort((a, b) => a[0] - b[0]);
+  const starts = heardAt.map((t, i) => {
+    if (anchors.has(i)) return anchors.get(i);
+    if (t === null) return null;
+    const before = fixed.findLast(([k]) => k < i);
+    const after = fixed.find(([k]) => k > i);
+    return (before && t <= before[1]) || (after && t >= after[1]) ? null : t;
+  });
+  fillGaps(starts, all, speech.start, speech.end);
+  return starts;
+};
+
+/** Runs `work` over `items`, a few at a time, keeping their order. */
+const pool = async (items, limit, work) => {
+  const results = new Array(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await work(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+};
+
+/**
+ * Records the blocks piece by piece and joins them, with a set pause between
+ * each. Returns the audio and its timings: every word, when it starts, and
+ * which words start a sentence.
+ */
+export const record = async (blocks) => {
+  const pieces = piecesOf(blocks);
+  let done = 0;
+  const takes = await pool(pieces, CONCURRENCY, async (piece, i) => {
+    const take = await recordPiece(piece, `piece ${i + 1}`);
+    process.stdout.write(`  ${++done}/${pieces.length} pieces\r`);
+    return take;
+  });
+
+  const parts = [];
+  const starts = [];
+  let at = 0; // in samples
+  let matched = 0;
+  takes.forEach((take, i) => {
+    if (i > 0) {
+      const prior = pieces[i - 1];
+      const pause = prior.continues ? PAUSE.continued : PAUSE[prior.kind];
+      // The trimmed ends already hold a little quiet; the pause tops it up.
+      const quiet = KEEP_AFTER + KEEP_BEFORE;
+      const gap = new Int16Array(Math.round(Math.max(0, pause - quiet) * RATE));
+      parts.push(gap);
+      at += gap.length;
+    }
+    starts.push(...pieceStarts(pieces[i], take).map((s) => s + at / RATE));
+    parts.push(take.samples);
+    at += take.samples.length;
+    matched += take.check.share * pieces[i].segments.flat().length;
+  });
+
+  const samples = new Int16Array(at);
+  let offset = 0;
+  for (const part of parts) {
+    samples.set(part, offset);
+    offset += part.length;
+  }
+
+  const all = blocks.map((b) => words(b.text));
+  return {
+    audio: encode(samples),
+    timings: {
+      words: all.flat(),
+      starts: starts.map((s) => Math.round(s * 100) / 100),
+      sentences: sentenceStarts(all),
+    },
+    matched: matched / Math.max(1, all.flat().length),
+  };
+};
+
+/**
+ * Timings for a recording made before pieces were recorded separately, timed
+ * as one whole: each word of the spoken text, when it starts, and which words
+ * start a sentence. Words the transcriber heard differently (numbers, names)
+ * are given times between their neighbours.
+ */
+export const buildTimings = (text, heard, duration) => {
+  const blocks = text.split("\n\n").map(words);
+  const all = blocks.flat();
+  const sentences = sentenceStarts(blocks);
+
+  const pairs = alignWords(
+    all,
+    heard.map((h) => h.word),
+  );
+  const starts = Array.from(pairs, (j) => (j === -1 ? null : heard[j].start));
+  // The start and end of the recording are the outer edges.
+  fillGaps(starts, all, 0, duration);
 
   return {
-    words,
+    words: all,
     starts: starts.map((s) => Math.round(s * 100) / 100),
     sentences,
-    matched: pairs.filter((j) => j !== -1).length / Math.max(1, words.length),
+    matched: pairs.filter((j) => j !== -1).length / Math.max(1, all.length),
   };
 };
 
@@ -442,7 +884,8 @@ const main = async () => {
       seen.add(key);
       if (only.length && !only.includes(key)) continue;
 
-      const text = extractSpeech(content, data.title ?? slug);
+      const blocks = extractBlocks(content, data.title ?? slug);
+      const text = blocks.map((b) => b.text).join("\n\n");
       const hash = createHash("sha256")
         .update([MODEL, VOICE, INSTRUCTIONS, text].join("\0"))
         .digest("hex")
@@ -466,19 +909,22 @@ const main = async () => {
         continue;
       }
 
-      let audio;
+      let timings;
+      let matched;
       if (!force && hasAudio) {
-        audio = fs.readFileSync(out);
+        // Audio from before, which only needs timing: as one whole recording.
+        if (noTimings) continue;
+        console.log(`… ${key}: timing each word`);
+        const audio = fs.readFileSync(out);
+        const heard = await transcribe(audio);
+        const seconds = mp3Frames(audio).reduce((total, f) => total + f.seconds, 0);
+        ({ matched, ...timings } = buildTimings(text, heard, seconds));
       } else {
-        const chunks = chunk(text);
-        console.log(`… ${key}: ${text.length.toLocaleString()} chars, ${chunks.length} request(s)`);
+        const pieces = piecesOf(blocks).length;
+        console.log(`… ${key}: ${text.length.toLocaleString()} chars, ${pieces} pieces`);
 
-        const parts = [];
-        for (const [n, piece] of chunks.entries()) {
-          process.stdout.write(`  ${n + 1}/${chunks.length}\r`);
-          parts.push(await speak(piece));
-        }
-        audio = Buffer.concat(parts);
+        let audio;
+        ({ audio, timings, matched } = await record(blocks));
 
         fs.mkdirSync(path.dirname(out), { recursive: true });
         fs.writeFileSync(out, audio);
@@ -490,15 +936,9 @@ const main = async () => {
         console.log(
           `✓ ${key}: ${formatTime(duration)}, ${(audio.length / 1e6).toFixed(1)} MB`,
         );
+        // Recording times each word as it goes, so the timings come free.
+        if (noTimings) continue;
       }
-
-      if (noTimings) continue;
-
-      console.log(`… ${key}: timing each word`);
-      const heard = await transcribe(audio);
-      const frames = mp3Frames(audio);
-      const seconds = frames.reduce((total, f) => total + f.seconds, 0);
-      const { matched, ...timings } = buildTimings(text, heard, seconds);
 
       fs.writeFileSync(timingsOut, JSON.stringify(timings));
       manifest[key] = {
