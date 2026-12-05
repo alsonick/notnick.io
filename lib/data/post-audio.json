@@ -13,13 +13,6 @@
     "timings": "/audio/blog/cutting-sugar-from-my-diet.json",
     "timingsFor": "9433458f26bd2dd7"
   },
-  "blog/deleting-social-media": {
-    "hash": "2372a61251724a0d",
-    "duration": 145,
-    "src": "/audio/blog/deleting-social-media.mp3",
-    "timings": "/audio/blog/deleting-social-media.json",
-    "timingsFor": "2372a61251724a0d"
-  },
   "blog/how-i-learn-programming": {
     "hash": "11eb9171e918ddd1",
     "duration": 133,
@@ -34,19 +27,19 @@
     "timings": "/audio/blog/how-i-wake-up-at-5am.json",
     "timingsFor": "dddc1b9a8727f2ad"
   },
-  "blog/my-thoughts-on-artificial-intelligence": {
-    "hash": "cd3bc6769292902a",
-    "duration": 140,
-    "src": "/audio/blog/my-thoughts-on-artificial-intelligence.mp3",
-    "timings": "/audio/blog/my-thoughts-on-artificial-intelligence.json",
-    "timingsFor": "cd3bc6769292902a"
+  "blog/thoughts-on-artificial-intelligence": {
+    "hash": "6db0cf9590101fd6",
+    "duration": 166,
+    "src": "/audio/blog/thoughts-on-artificial-intelligence.mp3",
+    "timings": "/audio/blog/thoughts-on-artificial-intelligence.json",
+    "timingsFor": "6db0cf9590101fd6"
   },
-  "blog/my-thoughts-on-the-whole-tailwindcss-situation": {
-    "hash": "36df1b64b9a3a0a6",
-    "duration": 180,
-    "src": "/audio/blog/my-thoughts-on-the-whole-tailwindcss-situation.mp3",
-    "timings": "/audio/blog/my-thoughts-on-the-whole-tailwindcss-situation.json",
-    "timingsFor": "36df1b64b9a3a0a6"
+  "blog/the-tailwindcss-situation": {
+    "hash": "d89d908c83a7af73",
+    "duration": 208,
+    "src": "/audio/blog/the-tailwindcss-situation.mp3",
+    "timings": "/audio/blog/the-tailwindcss-situation.json",
+    "timingsFor": "d89d908c83a7af73"
   },
   "blog/plans-for-the-summer-break": {
     "hash": "17d43010201ee4cb",
@@ -76,13 +69,6 @@
     "timings": "/audio/blog/technologies-im-learning-in-2023.json",
     "timingsFor": "863b5624e8d4ab65"
   },
-  "blog/why-im-obsessed": {
-    "hash": "5b7e6dd1928d0771",
-    "duration": 124,
-    "src": "/audio/blog/why-im-obsessed.mp3",
-    "timings": "/audio/blog/why-im-obsessed.json",
-    "timingsFor": "5b7e6dd1928d0771"
-  },
   "note/subnetting-explained-in-computer-networking": {
     "hash": "6b976945be0ea4ca",
     "duration": 839,
@@ -92,7 +78,7 @@
   },
   "blog/reflecting-on-2026": {
     "hash": "3592f1aeed2adea7",
-    "duration": 144,
+    "duration": 162,
     "src": "/audio/blog/reflecting-on-2026.mp3",
     "timings": "/audio/blog/reflecting-on-2026.json",
     "timingsFor": "3592f1aeed2adea7"

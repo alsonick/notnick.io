@@ -8,10 +8,12 @@ import {
   FiVolume2,
   FiPause,
   FiPlay,
+  FiX,
 } from "react-icons/fi";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Popover, Transition } from "@headlessui/react";
 import { speedControlFor } from "../../lib/speed-control";
+import { useAdaptiveText } from "./useAdaptiveText";
 
 export interface Track {
   title: string;
@@ -36,7 +38,17 @@ interface Props {
   onNext?: () => void;
   /** More buttons, shown before the speed control. */
   extraControls?: React.ReactNode;
+  /**
+   * Shows a close button (Escape works too, from inside the player). The
+   * player stops the audio straight away, slides out, then calls this, for
+   * the page to hide it (and reset whatever else it likes).
+   */
+  onClose?: () => void;
 }
+
+// Keep in sync with the `.player-leave` animation in globals.css. The timer
+// is a fallback in case the animation's end never arrives.
+const LEAVE_MS = 200;
 
 // How far the rewind and skip-ahead buttons jump when there are no tracks to
 // skip between.
@@ -125,9 +137,14 @@ export const MiniPlayer = (props: Props) => {
   const lastVolume = useRef(1);
   const [canSetVolume, setCanSetVolume] = useState(true);
   const [speed, setSpeed] = useState(1);
+  const [isClosing, setIsClosing] = useState(false);
 
   const isVisible = audio !== null && track !== null;
   const silent = muted || volume === 0;
+
+  // Flip the text dark or light when something too close to its own colour
+  // passes behind the glass, as the nav does.
+  useAdaptiveText(playerRef, isVisible);
 
   // iOS ties media volume to the hardware buttons and quietly ignores this,
   // so a slider there would do nothing.
@@ -265,7 +282,29 @@ export const MiniPlayer = (props: Props) => {
     return () => handlers.forEach(([action]) => set(action, null));
   }, [audio, onPrevious, onNext]);
 
+  // Ready for next time once the page has hidden it.
+  useEffect(() => {
+    if (!isVisible) setIsClosing(false);
+  }, [isVisible]);
+
+  const closeTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(closeTimer.current), []);
+
   if (!isVisible) return null;
+
+  const { onClose } = props;
+
+  const close = () => {
+    if (!onClose || isClosing) return;
+    audio.pause();
+    setIsClosing(true);
+    closeTimer.current = setTimeout(onClose, LEAVE_MS + 100);
+  };
+
+  const finishClosing = () => {
+    clearTimeout(closeTimer.current);
+    onClose?.();
+  };
 
   const changeVolume = (value: number) => {
     setVolume(value);
@@ -284,18 +323,31 @@ export const MiniPlayer = (props: Props) => {
       ref={playerRef}
       role="region"
       aria-label="Audio player"
-      className="player-enter liquid-glass fixed inset-x-0 bottom-4 z-50 mx-auto w-[95%] rounded-lg px-4 pb-2 pt-3
-      sm:w-[40rem]"
+      onKeyDown={(e) => {
+        // The speed menu handles its own Escape first.
+        if (e.key === "Escape" && !e.defaultPrevented) close();
+      }}
+      onAnimationEnd={(e) => {
+        if (isClosing && e.target === e.currentTarget) finishClosing();
+      }}
+      className={`${isClosing ? "player-leave" : "player-enter"} liquid-glass fixed inset-x-0 bottom-4 z-50 mx-auto w-[95%] rounded-lg px-4 pb-2 pt-3
+      sm:w-[40rem]`}
     >
       {/* Equal side columns keep the play controls dead centre, but on a
           phone the right-hand buttons can outgrow half of what's left, so
           there they take what they need and the title gives way. */}
       <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
         <div className="min-w-0">
-          <p className="truncate font-semibold text-black dark:text-white">
+          <p
+            data-adaptive-text=""
+            className="truncate font-semibold text-black dark:text-white"
+          >
             {track.title}
           </p>
-          <p className="truncate text-sm text-gray-500 dark:text-gray-400">
+          <p
+            data-adaptive-text="muted"
+            className="truncate text-sm text-gray-500 dark:text-gray-400"
+          >
             {track.artist}
           </p>
         </div>
@@ -306,6 +358,7 @@ export const MiniPlayer = (props: Props) => {
               onClick={onPrevious}
               onMouseDown={keepFocus}
               aria-label="Previous"
+              data-adaptive-text=""
               className={ICON_BUTTON}
             >
               <FiSkipBack fill="currentColor" />
@@ -316,6 +369,7 @@ export const MiniPlayer = (props: Props) => {
               onMouseDown={keepFocus}
               aria-label={`Back ${JUMP_STEP} seconds`}
               title={`Back ${JUMP_STEP} seconds`}
+              data-adaptive-text=""
               className={ICON_BUTTON}
             >
               <FiRotateCcw />
@@ -344,6 +398,7 @@ export const MiniPlayer = (props: Props) => {
               onClick={onNext}
               onMouseDown={keepFocus}
               aria-label="Next"
+              data-adaptive-text=""
               className={ICON_BUTTON}
             >
               <FiSkipForward fill="currentColor" />
@@ -354,6 +409,7 @@ export const MiniPlayer = (props: Props) => {
               onMouseDown={keepFocus}
               aria-label={`Ahead ${JUMP_STEP} seconds`}
               title={`Ahead ${JUMP_STEP} seconds`}
+              data-adaptive-text=""
               className={ICON_BUTTON}
             >
               <FiRotateCw />
@@ -374,6 +430,7 @@ export const MiniPlayer = (props: Props) => {
                 onClick={toggleMute}
                 onMouseDown={keepFocus}
                 aria-label={silent ? "Unmute" : "Mute"}
+                data-adaptive-text=""
                 className={`${ICON_BUTTON} text-lg`}
               >
                 {silent ? (
@@ -397,6 +454,18 @@ export const MiniPlayer = (props: Props) => {
                 style={fill(silent ? 0 : volume)}
               />
             </>
+          ) : null}
+          {onClose ? (
+            <button
+              onClick={close}
+              onMouseDown={keepFocus}
+              aria-label="Close player"
+              title="Close player (Esc)"
+              data-adaptive-text=""
+              className={ICON_BUTTON}
+            >
+              <FiX />
+            </button>
           ) : null}
         </div>
       </div>
@@ -453,7 +522,9 @@ const SeekBar = ({ audio }: { audio: HTMLAudioElement }) => {
 
   return (
     <div className="mt-1 flex items-center gap-3 text-xs tabular-nums text-gray-500 dark:text-gray-400">
-      <span className="w-10 text-right">{formatTime(time)}</span>
+      <span data-adaptive-text="muted" className="w-10 text-right">
+        {formatTime(time)}
+      </span>
       <input
         type="range"
         data-seek-bar
@@ -473,7 +544,9 @@ const SeekBar = ({ audio }: { audio: HTMLAudioElement }) => {
         className="player-range flex-1"
         style={fill(duration ? time / duration : 0)}
       />
-      <span className="w-10">{formatTime(duration)}</span>
+      <span data-adaptive-text="muted" className="w-10">
+        {formatTime(duration)}
+      </span>
     </div>
   );
 };
@@ -495,6 +568,7 @@ const SpeedControl = (props: {
         onClick={props.onButtonClick}
         onMouseDown={keepFocus}
         aria-label={`Playback speed ${formatSpeed(speed)}`}
+        data-adaptive-text=""
         className="h-8 min-w-[3.25rem] rounded-full px-2 text-sm font-semibold tabular-nums text-gray-600 outline-none
         duration-300 hover:bg-black/5 hover:text-black focus-visible:ring-4 ring-primary ui-open:bg-black/5
         ui-open:text-black dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-white dark:ui-open:bg-white/10

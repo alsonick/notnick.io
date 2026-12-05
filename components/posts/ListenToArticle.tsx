@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { FaPause, FaPlay } from "react-icons/fa";
 import { FiArrowDown, FiArrowUp } from "react-icons/fi";
@@ -58,6 +58,7 @@ export const ListenToArticle = (props: Props) => {
   const [hasStarted, setHasStarted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [isFollowing, setIsFollowing] = useState(false);
+  const listenButton = useRef<HTMLButtonElement>(null);
 
   const remaining = props.audio.duration - currentTime;
   const canFollow = Boolean(props.audio.timings);
@@ -90,9 +91,28 @@ export const ListenToArticle = (props: Props) => {
     else audio.pause();
   };
 
+  // Closing the player stops the reading: back to the start, the player and
+  // any highlighting gone, until "Listen to article" is pressed again.
+  const close = () => {
+    // Someone closing it from the keyboard would otherwise be left with focus
+    // on nothing; the listen button is where they'd start again. Without
+    // scrolling, as they may be well down the post.
+    const hadFocus = document.activeElement?.closest(
+      '[aria-label="Audio player"]',
+    );
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+    setCurrentTime(0);
+    setHasStarted(false);
+    if (hadFocus) listenButton.current?.focus({ preventScroll: true });
+  };
+
   return (
     <div className="flex items-center mb-4">
       <button
+        ref={listenButton}
         type="button"
         onClick={toggle}
         aria-label={
@@ -149,6 +169,7 @@ export const ListenToArticle = (props: Props) => {
                 track={{ title: props.title, artist: FULL_NAME }}
                 isPlaying={isPlaying}
                 onTogglePlay={toggle}
+                onClose={close}
                 extraControls={
                   canFollow ? (
                     <button
@@ -156,6 +177,7 @@ export const ListenToArticle = (props: Props) => {
                       onMouseDown={keepFocus}
                       aria-pressed={isFollowing}
                       aria-label="Follow along"
+                      data-adaptive-text=""
                       title={
                         isFollowing
                           ? "Stop following along"

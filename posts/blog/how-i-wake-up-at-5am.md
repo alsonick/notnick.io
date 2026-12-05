@@ -2,11 +2,11 @@
 title: "How I wake up at 5am"
 date: "2023-01-09"
 description: "How I fixed my sleep schedule."
-tag: "How"
+tag: "Life"
 mins: "2"
 finished: true
 last_updated_date: "2026-01-15"
-filter: "How"
+filter: "Life"
 ---
 
 ## How I wake up at 5am

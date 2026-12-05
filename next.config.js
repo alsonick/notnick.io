@@ -10,6 +10,12 @@ const MOVED_TO_BLOG = [
 ];
 const MOVED_TO_NOTES = ["subnetting-explained-in-computer-networking"];
 
+// Blog posts renamed to match their titles, old slug to new.
+const RENAMED_BLOG = {
+  "my-thoughts-on-artificial-intelligence": "thoughts-on-artificial-intelligence",
+  "my-thoughts-on-the-whole-tailwindcss-situation": "the-tailwindcss-situation",
+};
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -23,6 +29,11 @@ const nextConfig = {
       ...MOVED_TO_NOTES.map((slug) => ({
         source: `/blog/${slug}`,
         destination: `/note/${slug}`,
+        permanent: true,
+      })),
+      ...Object.entries(RENAMED_BLOG).map(([from, to]) => ({
+        source: `/blog/${from}`,
+        destination: `/blog/${to}`,
         permanent: true,
       })),
     ];

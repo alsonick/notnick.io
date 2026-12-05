@@ -1,7 +1,6 @@
 import { BsPinAngleFill } from "react-icons/bs";
 import { readTime } from "../../lib/utils/read-time";
 import { Post } from "../../types/post";
-import { Avatar } from "../ui/Avatar";
 import { Text } from "../ui/Text";
 import { Date } from "../ui/Date";
 
@@ -46,8 +45,7 @@ export const Card = (props: Props) => {
         </div>
         <div className="flex items-center">
           <Date date={props.post.date} />
-          <Text>&nbsp;&bull; {readTime(props.post.mins)} &bull;&nbsp; </Text>
-          <Avatar border={false} width={22} height={22} />
+          <Text>&nbsp;&bull; {readTime(props.post.mins)}</Text>
         </div>
       </Link>
     </div>
