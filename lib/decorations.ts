@@ -1,3 +1,5 @@
+import { hideSnow, showSnow } from "./snow";
+
 export type Decoration = "halloween" | "christmas";
 
 const CONTAINER_ID = "decorations";
@@ -9,13 +11,6 @@ const FADE_MS = 700;
 const enabledKey = (kind: Decoration) => `decorations-${kind}`;
 const hintKey = (kind: Decoration) => `decorations-hint-${kind}`;
 const hintSeenKey = (kind: Decoration) => `decorations-hint-seen-${kind}`;
-
-const SNOW_COLOURS = [
-  "radial-gradient(circle at top left, #dcf2fd, #60b4f2)",
-  "#dbf2fd",
-  "#d8f8ff",
-  "#b8ddfa",
-];
 
 /**
  * Pumpkins through October and snow through December. `?decoration=halloween`
@@ -33,11 +28,8 @@ export const seasonalDecoration = (
   return null;
 };
 
-// The snow is the embed.im script loaded in Seo.tsx, which adds its own
-// #embedim--snow layer whenever it gets round to loading. Rather than chase
-// that element, this attribute on <html> says whether it should be seen, and
-// globals.css fades it to match, whenever it turns up. It stays hidden until
-// set, so a reader who turned the snow off never sees it flash on first.
+// The snow is its own canvas (lib/snow). This attribute on <html> says whether
+// it should be seen, and globals.css fades it to match.
 const SNOW_ATTRIBUTE = "data-snow";
 
 /** macOS gets Control+D; everywhere else Ctrl+D is the browser's bookmark key. */
@@ -114,18 +106,6 @@ const pumpkin = () => {
   return piece;
 };
 
-const snowflake = () => {
-  const piece = fallingPiece(0);
-  const size = `${randomInRange(2, 10).toFixed(1)}px`;
-  piece.className = "snowflake";
-  piece.style.width = size;
-  piece.style.height = size;
-  piece.style.background =
-    SNOW_COLOURS[Math.floor(Math.random() * SNOW_COLOURS.length)];
-  piece.style.opacity = randomInRange(0.3, 1).toFixed(2);
-  return piece;
-};
-
 const build = (kind: Decoration) => {
   const container = document.createElement("div");
   container.id = CONTAINER_ID;
@@ -133,14 +113,9 @@ const build = (kind: Decoration) => {
   container.setAttribute("aria-hidden", "true");
 
   // Fewer on a narrow screen, where the full set would crowd out the text.
-  const count =
-    kind === "halloween"
-      ? Math.min(30, Math.max(12, Math.round(window.innerWidth / 40)))
-      : Math.min(200, Math.max(60, Math.round(window.innerWidth / 8)));
+  const count = Math.min(30, Math.max(12, Math.round(window.innerWidth / 40)));
 
-  for (let i = 0; i < count; i++) {
-    container.appendChild(kind === "halloween" ? pumpkin() : snowflake());
-  }
+  for (let i = 0; i < count; i++) container.appendChild(pumpkin());
 
   return container;
 };
@@ -152,6 +127,9 @@ export const showDecoration = (kind: Decoration) => {
   clearTimeout(hideTimer);
 
   if (kind === "christmas") {
+    const canvas = showSnow();
+    // Flush the hidden state of a new canvas first, as below, so it fades in.
+    void canvas.offsetWidth;
     document.documentElement.setAttribute(SNOW_ATTRIBUTE, "on");
     return;
   }
@@ -176,6 +154,7 @@ export const showDecoration = (kind: Decoration) => {
 /** Fades the overlay out, then takes it out of rendering so it costs nothing. */
 export const hideDecoration = () => {
   document.documentElement.removeAttribute(SNOW_ATTRIBUTE);
+  hideSnow(FADE_MS);
 
   const container = document.getElementById(CONTAINER_ID);
   if (!container) return;
