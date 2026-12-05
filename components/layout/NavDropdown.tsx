@@ -30,7 +30,9 @@ export const NavDropdown = (props: Props) => {
         aria-label="Open navigation menu"
         className="focus:ring-4 ring-primary focus:ring-offset-2 dark:ring-offset-black rounded-lg outline-none duration-300"
       >
-        <FiMenu className="text-xl text-gray-600 dark:text-gray-300 cursor-pointer hover:text-black dark:hover:text-white duration-300" />
+        <FiMenu
+          data-adaptive-text=""
+          className="text-xl text-gray-600 dark:text-gray-300 cursor-pointer hover:text-black dark:hover:text-white duration-300" />
       </DropdownMenuTrigger>
       <DropdownMenuContent
         className="w-36 bg-white border border-teal-100 dark:bg-[#10161a]/100 dark:border-teal-900"

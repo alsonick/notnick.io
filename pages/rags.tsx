@@ -77,6 +77,12 @@ const Rags: NextPage = () => {
     play(rags[(index + offset + rags.length) % rags.length]);
   };
 
+  // Stops the rag and hides the player. Picking any rag brings it back.
+  const close = () => {
+    audio?.pause();
+    setCurrent(null);
+  };
+
   // Like most players: back to the start of the rag, unless it's only just
   // started, in which case back to the one before.
   const previous = () => {
@@ -258,6 +264,7 @@ const Rags: NextPage = () => {
         onTogglePlay={togglePlay}
         onPrevious={previous}
         onNext={() => skip(1)}
+        onClose={close}
       />
     </>
   );

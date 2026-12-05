@@ -181,6 +181,63 @@
     0 10px 22px -8px rgba(0, 0, 0, 0.28);
 }
 
+/* Text on a glass bar (the nav, the mini player) over a backdrop the theme
+   didn't plan for: a light image in dark mode, a dark one in light mode.
+   useAdaptiveText sets data-adaptive on the bar when the opposite colours read
+   better. Plain text and the fainter "muted" kind each have their own pair. A
+   nav link hovered gets its own solid background, so it keeps its usual
+   colour then; buttons only get a faint wash, so they stay swapped and the
+   wash flips with them. */
+/* Registered so the slider track's colour can fade too, not just snap. */
+@property --track {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(0 0 0 / 0.12);
+}
+
+/* A slow, gentle cross-fade while the colours swap (useAdaptiveText marks the
+   bar for just that long, so hovers keep their own quicker timing). */
+[data-adaptive-fading] [data-adaptive-text],
+[data-adaptive-fading] .player-range {
+  transition-property: color, background-color, --track;
+  transition-duration: 600ms;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+}
+
+.dark [data-adaptive="swapped"] [data-adaptive-text]:not(a:hover, a:focus-visible) {
+  color: rgb(17 24 39); /* gray-900 */
+}
+.dark [data-adaptive="swapped"] [data-adaptive-text="muted"]:not(a:hover, a:focus-visible) {
+  color: rgb(75 85 99); /* gray-600 */
+}
+.dark [data-adaptive="swapped"] svg[data-adaptive-text]:hover,
+.dark [data-adaptive="swapped"] button[data-adaptive-text]:hover {
+  color: black;
+}
+.dark [data-adaptive="swapped"] button[data-adaptive-text]:hover {
+  background-color: rgb(0 0 0 / 0.05);
+}
+.dark [data-adaptive="swapped"] .player-range {
+  --track: rgb(0 0 0 / 0.15);
+}
+
+html:not(.dark) [data-adaptive="swapped"] [data-adaptive-text]:not(a:hover, a:focus-visible) {
+  color: rgb(243 244 246); /* gray-100 */
+}
+html:not(.dark) [data-adaptive="swapped"] [data-adaptive-text="muted"]:not(a:hover, a:focus-visible) {
+  color: rgb(209 213 219); /* gray-300 */
+}
+html:not(.dark) [data-adaptive="swapped"] svg[data-adaptive-text]:hover,
+html:not(.dark) [data-adaptive="swapped"] button[data-adaptive-text]:hover {
+  color: white;
+}
+html:not(.dark) [data-adaptive="swapped"] button[data-adaptive-text]:hover {
+  background-color: rgb(255 255 255 / 0.12);
+}
+html:not(.dark) [data-adaptive="swapped"] .player-range {
+  --track: rgb(255 255 255 / 0.3);
+}
+
 ::selection {
   background: #5050ff;
 }
@@ -620,6 +677,20 @@ html:not(.dark) .hljs-formula {
 
 .player-enter {
   animation: playerIn 300ms cubic-bezier(0, 0, 0.2, 1) both;
+}
+
+/* Closing: the way in, backwards and a little quicker. Keep the duration in
+   sync with LEAVE_MS in MiniPlayer.tsx. */
+@keyframes playerOut {
+  to {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+.player-leave {
+  animation: playerOut 200ms cubic-bezier(0.4, 0, 1, 1) both;
+  pointer-events: none;
 }
 
 /* The mini player's sliders. The track fills in up to --fill, which the player
