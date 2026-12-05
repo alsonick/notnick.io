@@ -3,10 +3,10 @@ title: "How I learn programming"
 date: "2022-07-09"
 description: "My notes on how I learn programming."
 finished: true
-tag: "Learn"
+tag: "Technology"
 mins: "2"
 last_updated_date: "2022-07-09"
-filter: "Learn"
+filter: "Technology"
 ---
 
 ## How I learn programming
