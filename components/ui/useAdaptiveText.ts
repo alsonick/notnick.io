@@ -1,4 +1,5 @@
 import { RefObject, useEffect } from "react";
+import type { PixelsRequest, PixelsResponse } from "./imagePixels.worker";
 
 // Next.js
 import { useRouter } from "next/router";
@@ -60,9 +61,35 @@ const COLUMN_EVERY = 24;
 const MAX_COLUMNS = 6;
 const ROWS = 3;
 
+// Looked at again at most this often while the page scrolls (and once more
+// when it stops). Each look reads the page at dozens of points, which is too
+// much to do every frame, and the colours take far longer than this to fade.
+const INTERVAL_MS = 120;
+
 // Images are read from a copy no bigger than this on either side; the glass
 // blurs everything under it anyway.
 const SAMPLE_SIZE = 96;
+
+type RGBA = [number, number, number, number];
+
+/**
+ * What one look at the page has read so far. The same elements turn up under
+ * most of the points sampled, and they can't change mid-look, so each is read
+ * once per look.
+ */
+interface Look {
+  backgrounds: Map<Element, RGBA | null>;
+  images: Map<HTMLImageElement, { rect: DOMRect; fit: string; opacity: number }>;
+}
+
+const backgroundOf = (el: Element, look: Look) => {
+  let parsed = look.backgrounds.get(el);
+  if (parsed === undefined) {
+    parsed = parseColor(getComputedStyle(el).backgroundColor);
+    look.backgrounds.set(el, parsed);
+  }
+  return parsed;
+};
 
 interface Sampled {
   data: Uint8ClampedArray;
@@ -85,7 +112,7 @@ const luminance = ([r, g, b]: RGB) => {
 const contrast = (a: number, b: number) =>
   (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
-const parseColor = (value: string): [number, number, number, number] | null => {
+const parseColor = (value: string): RGBA | null => {
   const match = value.match(/rgba?\(([^)]+)\)/);
   if (!match) return null;
   const parts = match[1]
@@ -96,39 +123,109 @@ const parseColor = (value: string): [number, number, number, number] | null => {
   return [parts[0], parts[1], parts[2], parts[3] ?? 1];
 };
 
+// One worker reads every picture (see imagePixels.worker.ts), started the
+// first time one is needed. Null once it's known not to work here.
+let pixelsWorker: Worker | null | undefined;
+let nextRequest = 0;
+const requests = new Map<number, (response: PixelsResponse) => void>();
+
+const readInWorker = (src: string, width: number, height: number) =>
+  new Promise<"unsupported" | "unreadable" | Sampled>((resolve) => {
+    if (pixelsWorker === undefined) {
+      try {
+        pixelsWorker = new Worker(
+          new URL("./imagePixels.worker.ts", import.meta.url),
+        );
+        pixelsWorker.onmessage = ({ data }: MessageEvent<PixelsResponse>) => {
+          requests.get(data.id)?.(data);
+          requests.delete(data.id);
+        };
+        // Its script failed to load: answer what's waiting, and stop using it.
+        pixelsWorker.onerror = () => {
+          pixelsWorker?.terminate();
+          pixelsWorker = null;
+          requests.forEach((answer, id) => answer({ id, status: "unsupported" }));
+          requests.clear();
+        };
+      } catch {
+        pixelsWorker = null;
+      }
+    }
+    if (!pixelsWorker) {
+      resolve("unsupported");
+      return;
+    }
+
+    const id = nextRequest++;
+    requests.set(id, (response) =>
+      resolve(
+        response.status === "ok"
+          ? { data: response.data, width, height }
+          : response.status,
+      ),
+    );
+    const request: PixelsRequest = {
+      id,
+      // The worker resolves addresses against its own script's.
+      src: new URL(src, document.baseURI).href,
+      width,
+      height,
+    };
+    pixelsWorker.postMessage(request);
+  });
+
+/** The old way, on the main thread: a canvas decodes and scales the picture. */
+const readHere = (src: string, width: number, height: number) =>
+  new Promise<Sampled | null>((resolve) => {
+    const copy = new Image();
+    copy.crossOrigin = "anonymous";
+    copy.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) return resolve(null);
+        ctx.drawImage(copy, 0, 0, width, height);
+        resolve({
+          data: ctx.getImageData(0, 0, width, height).data,
+          width,
+          height,
+        });
+      } catch {
+        // Tainted canvas: unreadable.
+        resolve(null);
+      }
+    };
+    copy.onerror = () => resolve(null);
+    copy.src = src;
+  });
+
 /** Starts reading an image's pixels; `onReady` runs once they're in. */
-const loadImage = (src: string, onReady: () => void) => {
+const loadImage = (img: HTMLImageElement, src: string, onReady: () => void) => {
   if (imageCache.has(src)) return;
   imageCache.set(src, null);
 
-  const img = new Image();
-  img.crossOrigin = "anonymous";
-  img.decoding = "async";
-  img.onload = () => {
-    try {
-      const scale = Math.min(
-        1,
-        SAMPLE_SIZE / Math.max(img.naturalWidth, img.naturalHeight),
-      );
-      const width = Math.max(1, Math.round(img.naturalWidth * scale));
-      const height = Math.max(1, Math.round(img.naturalHeight * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0, width, height);
-      imageCache.set(src, {
-        data: ctx.getImageData(0, 0, width, height).data,
-        width,
-        height,
-      });
+  const scale = Math.min(
+    1,
+    SAMPLE_SIZE / Math.max(img.naturalWidth, img.naturalHeight),
+  );
+  const width = Math.max(1, Math.round(img.naturalWidth * scale));
+  const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+  readInWorker(src, width, height)
+    .then((result) =>
+      result === "unsupported"
+        ? readHere(src, width, height)
+        : result === "unreadable"
+          ? null
+          : result,
+    )
+    .then((sampled) => {
+      if (!sampled) return;
+      imageCache.set(src, sampled);
       onReady();
-    } catch {
-      // Tainted canvas: leave it as unreadable.
-    }
-  };
-  img.src = src;
+    });
 };
 
 /**
@@ -139,19 +236,29 @@ const sampleImage = (
   img: HTMLImageElement,
   x: number,
   y: number,
+  look: Look,
   onReady: () => void,
-): [number, number, number, number] | null => {
+): RGBA | null => {
   const src = img.currentSrc || img.src;
   if (!src || !img.naturalWidth) return null;
 
   const sampled = imageCache.get(src);
   if (!sampled) {
-    loadImage(src, onReady);
+    loadImage(img, src, onReady);
     return null;
   }
 
-  const rect = img.getBoundingClientRect();
-  const fit = getComputedStyle(img).objectFit;
+  let box = look.images.get(img);
+  if (!box) {
+    const style = getComputedStyle(img);
+    box = {
+      rect: img.getBoundingClientRect(),
+      fit: style.objectFit,
+      opacity: Number(style.opacity),
+    };
+    look.images.set(img, box);
+  }
+  const { rect, fit, opacity } = box;
   const iw = img.naturalWidth;
   const ih = img.naturalHeight;
 
@@ -188,7 +295,7 @@ const sampleImage = (
     d[i],
     d[i + 1],
     d[i + 2],
-    (d[i + 3] / 255) * Number(getComputedStyle(img).opacity),
+    (d[i + 3] / 255) * opacity,
   ];
 };
 
@@ -198,9 +305,9 @@ const sampleImage = (
  * paints it over the whole canvas, even past where <body>'s box ends (which,
  * scrolled far enough down, a point can be).
  */
-const pageBackground = (): [number, number, number, number] | null => {
+const pageBackground = (look: Look): RGBA | null => {
   for (const el of [document.documentElement, document.body]) {
-    const parsed = parseColor(getComputedStyle(el).backgroundColor);
+    const parsed = backgroundOf(el, look);
     if (parsed && parsed[3] > 0) return [parsed[0], parsed[1], parsed[2], 1];
   }
   return null;
@@ -214,13 +321,14 @@ const colorAt = (
   x: number,
   y: number,
   skip: Element,
-  base: [number, number, number, number] | null,
+  base: RGBA | null,
+  look: Look,
   onReady: () => void,
 ): RGB | null => {
   let color: RGB = [0, 0, 0];
   let remaining = 1; // how much of what's below still shows through
 
-  const add = ([r, g, b, a]: [number, number, number, number]) => {
+  const add = ([r, g, b, a]: RGBA) => {
     const weight = remaining * a;
     color = [
       color[0] + r * weight,
@@ -236,10 +344,10 @@ const colorAt = (
     if (el === document.documentElement) break;
 
     if (el instanceof HTMLImageElement) {
-      const sample = sampleImage(el, x, y, onReady);
+      const sample = sampleImage(el, x, y, look, onReady);
       if (sample) add(sample);
     } else {
-      const parsed = parseColor(getComputedStyle(el).backgroundColor);
+      const parsed = backgroundOf(el, look);
       if (parsed && parsed[3] > 0) add(parsed);
     }
     if (remaining < 0.02) break;
@@ -266,7 +374,8 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
     const root = ref.current;
     if (!active || !root) return;
 
-    let frame = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let lastLook = -Infinity;
     let fadeEnd: ReturnType<typeof setTimeout>;
 
     /** Swaps the colours (or swaps them back), fading between the two. */
@@ -287,12 +396,13 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
     /** The colour the glass shows behind one element: an average over it. */
     const backdropOf = (
       el: Element,
+      bounds: DOMRect,
       glass: number,
-      base: ReturnType<typeof pageBackground>,
+      base: RGBA | null,
+      look: Look,
     ): number | null => {
       const box = el.getBoundingClientRect();
       if (!box.width || !box.height) return null;
-      const bounds = root.getBoundingClientRect();
       const left = Math.max(bounds.left + 1, box.left - BLUR_REACH);
       const right = Math.min(bounds.right - 1, box.right + BLUR_REACH);
       const top = Math.max(bounds.top + 1, box.top - BLUR_REACH);
@@ -310,7 +420,7 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
         const y = top + ((bottom - top) * (row + 0.5)) / ROWS;
         for (let col = 0; col < columns; col++) {
           const x = left + ((right - left) * (col + 0.5)) / columns;
-          const under = colorAt(x, y, root, base, schedule);
+          const under = colorAt(x, y, root, base, look, schedule);
           if (!under) continue;
           for (let c = 0; c < 3; c++) sum[c] += under[c];
           count++;
@@ -330,19 +440,22 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
     let settling = false;
 
     const update = () => {
-      frame = 0;
+      timer = undefined;
+      lastLook = performance.now();
       if (settling) return;
       const isDark = document.documentElement.classList.contains("dark");
       const theme = isDark ? "dark" : "light";
       const glass = GLASS_WHITE[theme];
 
       // For each piece of text, its backdrop and its two possible colours.
-      const base = pageBackground();
+      const look: Look = { backgrounds: new Map(), images: new Map() };
+      const base = pageBackground(look);
+      const bounds = root.getBoundingClientRect();
       const placed: { backdrop: number; own: number; swapped: number }[] = [];
       root
         .querySelectorAll<HTMLElement | SVGElement>("[data-adaptive-text]")
         .forEach((el) => {
-          const backdrop = backdropOf(el, glass, base);
+          const backdrop = backdropOf(el, bounds, glass, base, look);
           if (backdrop === null) return;
           const kind =
             el.getAttribute("data-adaptive-text") === "muted"
@@ -381,8 +494,13 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
       setSwapped(swap);
     };
 
+    // Straight away after a quiet spell, then no more than every INTERVAL_MS,
+    // always with one more look after the last change so the final state is
+    // judged. Run between frames rather than in them.
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(update);
+      if (timer !== undefined) return;
+      const wait = Math.max(0, lastLook + INTERVAL_MS - performance.now());
+      timer = setTimeout(update, wait);
     }
 
     // On a theme change, go back to the theme's own colours straight away
@@ -423,7 +541,7 @@ export const useAdaptiveText = (ref: RefObject<HTMLElement>, active = true) => {
     schedule();
 
     return () => {
-      cancelAnimationFrame(frame);
+      clearTimeout(timer);
       clearTimeout(settle);
       clearTimeout(fadeEnd);
       delete root.dataset.adaptiveFading;
