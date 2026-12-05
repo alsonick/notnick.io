@@ -126,7 +126,7 @@ export const Avatar = (props: Props) => {
       setClosing(false);
       setOpen(false);
       // Put keyboard focus back where it was before the lightbox opened.
-      triggerRef.current?.focus();
+      triggerRef.current?.focus({ preventScroll: true });
     }, 250);
   }, []);
 

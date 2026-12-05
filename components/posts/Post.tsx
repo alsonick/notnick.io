@@ -546,8 +546,11 @@ export const Post = (props: Props) => {
             src={preview.src}
             alt={preview.alt}
             onClose={() => {
-              // Put keyboard focus back on the image that opened the preview.
-              preview.trigger.focus();
+              // Put keyboard focus back on the image that opened the preview,
+              // without scrolling to it: the page hasn't moved, so the reader
+              // should be left where they were (focusing it would otherwise
+              // bring the whole image into view).
+              preview.trigger.focus({ preventScroll: true });
               setPreview(null);
             }}
           />

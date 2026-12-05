@@ -86,7 +86,7 @@ export const PostSearch = (props: Props) => {
   const close = () => {
     setIsOpen(false);
     setQuery("");
-    triggerRef.current?.focus();
+    triggerRef.current?.focus({ preventScroll: true });
   };
 
   const goTo = (id: string) => {
