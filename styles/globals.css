@@ -1225,3 +1225,190 @@ html[data-snow="on"] #snow {
     display: none;
   }
 }
+
+/* The mobile nav menu (NavDropdown): a full-screen sheet that drops down like
+   a curtain, then the links rise into place one after another and the band
+   behind the current page sweeps out. Closing runs it all back up, quicker.
+   `--i` is each link's position, for the stagger. */
+@keyframes mobile-menu-drop {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes mobile-menu-lift {
+  from {
+    clip-path: inset(0 0 0 0);
+  }
+  to {
+    clip-path: inset(0 0 100% 0);
+  }
+}
+
+@keyframes mobile-menu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(1.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mobile-menu-sink {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes mobile-menu-sweep {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes mobile-menu-turn {
+  from {
+    transform: rotate(-90deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes mobile-menu-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes mobile-menu-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.mobile-menu-enter {
+  animation: mobile-menu-drop 520ms cubic-bezier(0.76, 0, 0.24, 1) both;
+}
+
+.mobile-menu-enter .mobile-menu-item {
+  animation: mobile-menu-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(220ms + var(--i) * 60ms);
+}
+
+.mobile-menu-enter .mobile-menu-band {
+  transform-origin: center;
+  animation: mobile-menu-sweep 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(340ms + var(--i) * 60ms);
+}
+
+.mobile-menu-enter .mobile-menu-fade {
+  animation: mobile-menu-fade-in 400ms ease both;
+  animation-delay: 260ms;
+}
+
+/* The ✕ turns into place as it fades in. */
+.mobile-menu-enter .mobile-menu-close-icon {
+  animation: mobile-menu-turn 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 260ms;
+}
+
+/* The socials and email follow the last link up. */
+.mobile-menu-enter .mobile-menu-footer {
+  animation: mobile-menu-rise 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: 520ms;
+}
+
+/* Clear of the iPhone home bar, where there is one. */
+.mobile-menu-footer {
+  padding-bottom: max(2.5rem, calc(env(safe-area-inset-bottom) + 1rem));
+}
+
+/* 420ms all told: keep in sync with CLOSE_MS in NavDropdown. */
+.mobile-menu-leave {
+  animation: mobile-menu-lift 340ms cubic-bezier(0.76, 0, 0.24, 1) 80ms both;
+}
+
+.mobile-menu-leave .mobile-menu-item,
+.mobile-menu-leave .mobile-menu-fade,
+.mobile-menu-leave .mobile-menu-footer {
+  animation: mobile-menu-sink 160ms ease-in both;
+}
+
+/* A soft wash behind a link under the finger or keyboard focus. The current
+   page keeps its band. */
+.mobile-menu-link {
+  transition: background-color 200ms ease;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-menu-link:not([aria-current]):focus-visible,
+.mobile-menu-link:not([aria-current]):active {
+  background-color: rgb(0 0 0 / 0.05);
+}
+
+.dark .mobile-menu-link:not([aria-current]):focus-visible,
+.dark .mobile-menu-link:not([aria-current]):active {
+  background-color: rgb(255 255 255 / 0.08);
+}
+
+@media (hover: hover) {
+  .mobile-menu-link:not([aria-current]):hover {
+    background-color: rgb(0 0 0 / 0.05);
+  }
+
+  .dark .mobile-menu-link:not([aria-current]):hover {
+    background-color: rgb(255 255 255 / 0.08);
+  }
+}
+
+.mobile-menu-link[aria-current]:focus-visible {
+  box-shadow: inset 0 0 0 4px rgb(255 255 255 / 0.6);
+}
+
+.dark .mobile-menu-link[aria-current]:focus-visible {
+  box-shadow: inset 0 0 0 4px rgb(0 0 0 / 0.5);
+}
+
+/* Reduced motion: a plain cross-fade, nothing slides or sweeps. */
+@media (prefers-reduced-motion: reduce) {
+  .mobile-menu-enter,
+  .mobile-menu-leave,
+  .mobile-menu-enter .mobile-menu-item,
+  .mobile-menu-leave .mobile-menu-item,
+  .mobile-menu-enter .mobile-menu-band,
+  .mobile-menu-enter .mobile-menu-fade,
+  .mobile-menu-leave .mobile-menu-fade,
+  .mobile-menu-enter .mobile-menu-close-icon,
+  .mobile-menu-enter .mobile-menu-footer,
+  .mobile-menu-leave .mobile-menu-footer {
+    animation: none;
+  }
+
+  .mobile-menu-enter {
+    animation: mobile-menu-fade-in 200ms ease both;
+  }
+
+  .mobile-menu-leave {
+    animation: mobile-menu-fade-out 200ms ease both;
+  }
+}
