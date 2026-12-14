@@ -5,7 +5,9 @@ import {
   PROFESSION,
   LOCATED,
   DOMAIN,
+  EMAIL_ADDRESS,
 } from "../../lib/constants";
+import { social } from "../../lib/data/social-links";
 import { Heading } from "../ui/Heading";
 import { Section } from "../layout/Section";
 import { Highlight } from "../ui/Highlight";
@@ -29,10 +31,31 @@ export const About = () => {
             {new Date().getFullYear() - YEAR_STARTED_PROGRAMMING_PROFESSIONALLY}{" "}
             years
           </Highlight>{" "}
-          of hands-on experience building software with React, Python, Java &
+          of hands-on experience building software with React, Python &
           TypeScript. Alongside my degree, I&apos;m working towards getting my{" "}
           <Highlight>CCNA</Highlight> certification to build a strong foundation
           in networking.
+        </Text>
+      ),
+      p2: (
+        <Text>
+          I&apos;m currently looking for{" "}
+          <Highlight>2027 graduate scheme</Highlight> roles in the{" "}
+          <Highlight>software</Highlight> and <Highlight>IT</Highlight> space.
+          I&apos;m also keen to work with{" "}
+          <Highlight>early-stage startups</Highlight>, so if you&apos;re
+          building something and think I&apos;d be a good fit, feel free to{" "}
+          <LinkTag
+            href={`mailto:${EMAIL_ADDRESS}`}
+            title={`shoot me an email (${EMAIL_ADDRESS})`}
+          >
+            send me an email
+          </LinkTag>{" "}
+          or reach out on{" "}
+          <LinkTag href={social.x.link} target="_blank" title="X">
+            X
+          </LinkTag>
+          .
         </Text>
       ),
       p3: (
@@ -47,7 +70,7 @@ export const About = () => {
           </LinkTag>{" "}
           I&apos;ve taken in my spare time. Feel free to sign my{" "}
           <LinkTag href={page.guestbook.link}>guestbook</LinkTag> and leave a
-          message while you&apos;re here!
+          message while you&apos;re here, I do read every one of them!
         </Text>
       ),
     },
@@ -59,6 +82,7 @@ export const About = () => {
       <div className="space-y-4">
         {p[0].p1}
         {p[0].p3}
+        {p[0].p2}
       </div>
     </Section>
   );

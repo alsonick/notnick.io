@@ -14,7 +14,7 @@ export const MUSIC: Music[] = [
     name: "Ragtime",
     path: "/music/ragtime.jpg",
     link: "https://music.youtube.com/playlist?list=PL1neWfMX2BxRte1X2DX1QeSYCUoE6H8tw&si=1mWg7Flj7o-U3BjZ",
-    feature: true,
+    feature: false,
   },
   {
     id: generateRandomId(),
@@ -39,17 +39,17 @@ export const MUSIC: Music[] = [
   },
   {
     id: generateRandomId(),
-    name: "Summer",
-    path: "/music/summer.jpg",
-    link: "https://music.youtube.com/playlist?list=PL1neWfMX2BxT1darSn-Akm3d0Dyvm50WG&si=8y14cA8LlAKpY3ZS",
+    name: "Travel",
+    path: "/music/travel.jpg",
+    link: "https://music.youtube.com/playlist?list=PL1neWfMX2BxQXu4wjPS_lBrcZAq6LojDk&si=eNFGP12PhlRGvQF5",
     feature: true,
   },
   {
     id: generateRandomId(),
-    name: "Travel",
-    path: "/music/travel.jpg",
-    link: "https://music.youtube.com/playlist?list=PL1neWfMX2BxQXu4wjPS_lBrcZAq6LojDk&si=eNFGP12PhlRGvQF5",
-    feature: false,
+    name: "Summer",
+    path: "/music/summer.jpg",
+    link: "https://music.youtube.com/playlist?list=PL1neWfMX2BxT1darSn-Akm3d0Dyvm50WG&si=8y14cA8LlAKpY3ZS",
+    feature: true,
   },
   {
     id: generateRandomId(),
