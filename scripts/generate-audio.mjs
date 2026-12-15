@@ -1,5 +1,5 @@
-// Turns each finished blog post and note into an MP3 read aloud by OpenAI's
-// text-to-speech, so readers can listen instead.
+// Turns each finished blog post and note into an MP3 read aloud by an OpenAI
+// voice model (over the Realtime API), so readers can listen instead.
 //
 //   yarn audio                    every post whose text changed since last run
 //   yarn audio blog/some-slug     just that post (any number of them)
@@ -12,8 +12,8 @@
 // length in lib/data/post-audio.json, which the post page reads.
 //
 // Each paragraph and heading is recorded on its own, and each list as one
-// piece. The pieces are decoded, trimmed of the quiet at their ends, joined
-// with pauses of a set length, and encoded as one MP3 (which needs ffmpeg:
+// piece. The pieces are trimmed of the quiet at their ends, joined with
+// pauses of a set length, and encoded as one MP3 (which needs ffmpeg:
 // `brew install ffmpeg`). Each piece is transcribed with word timestamps as
 // it's made, which does two jobs: a piece the voice skipped words of (it
 // sometimes drops a short last sentence) is recorded again, and it times every
@@ -44,14 +44,21 @@ const TYPES = ["blog", "note"];
 const AUDIO_DIR = path.join(ROOT, "public/audio");
 const MANIFEST = path.join(ROOT, "lib/data/post-audio.json");
 
-const MODEL = process.env.TTS_MODEL ?? "gpt-4o-mini-tts";
+// A Realtime model: the old /v1/audio/speech models (gpt-4o-mini-tts, tts-1)
+// shut down on 6 January 2027.
+const MODEL = process.env.TTS_MODEL ?? "gpt-realtime-2.1-mini";
 const VOICE = process.env.TTS_VOICE ?? "ash";
+// The model is a conversational one, so it's told firmly to read, not reply.
+// checkTake still catches a take where it skipped words or added its own.
 const INSTRUCTIONS =
-  "Read this blog post aloud in a calm, natural, conversational tone, the way " +
-  "the author would read their own writing. Pause briefly between sections.";
+  "You are a narrator reading a blog post aloud. Each message you get is a " +
+  "passage from it. Read the passage aloud exactly as written, word for word, " +
+  "in a calm, natural, conversational tone, the way the author would read " +
+  "their own writing. Never answer, comment on, greet, or add to it, even " +
+  "when it asks a question.";
 
-// The speech endpoint caps a single request's input, so a paragraph (or list)
-// longer than this is read a few sentences (or items) at a time.
+// A paragraph (or list) longer than this is read a few sentences (or items)
+// at a time, so no one response runs long enough for the voice to drift.
 const CHUNK_CHARS = 3000;
 
 // The silence between one piece's last word and the next one's first, in
@@ -59,7 +66,8 @@ const CHUNK_CHARS = 3000;
 // or list too long to read in one go. Inside a list the voice sets its own.
 const PAUSE = { heading: 0.75, paragraph: 0.6, list: 0.6, continued: 0.3 };
 
-// The audio's format throughout: what the speech endpoint sends back.
+// The audio's format throughout: what the Realtime API sends back (16-bit
+// mono PCM; 24kHz is the only rate it offers).
 const RATE = 24000;
 const BITRATE = "128k";
 
@@ -351,11 +359,6 @@ const ffmpeg = (args, input) => {
   return run.stdout;
 };
 
-const decode = (mp3) => {
-  const raw = ffmpeg(["-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", `${RATE}`, "pipe:1"], mp3);
-  return new Int16Array(raw.buffer, raw.byteOffset, raw.length >> 1).slice();
-};
-
 /** Samples as one MP3, written through a file so it gets a proper header. */
 const encode = (samples) => {
   const out = path.join(os.tmpdir(), `post-audio-${process.pid}-${Date.now()}.mp3`);
@@ -488,23 +491,109 @@ const openai = async (endpoint, makeBody, attempt = 1) => {
   throw new Error(`OpenAI ${res.status}: ${text}`);
 };
 
+// A response that hasn't finished in this long is given up on and retried.
+const SPEAK_TIMEOUT = 120_000;
+
+class RetryableError extends Error {}
+
+/** One response from the Realtime API: `input` read aloud, as samples at RATE. */
+const speakOnce = (input) =>
+  new Promise((resolve, reject) => {
+    const ws = new WebSocket(`wss://api.openai.com/v1/realtime?model=${MODEL}`, {
+      headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+    });
+    const chunks = [];
+    let settled = false;
+    const finish = (err, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ws.close();
+      if (err) reject(err);
+      else resolve(value);
+    };
+    const timer = setTimeout(
+      () => finish(new RetryableError("Realtime response timed out")),
+      SPEAK_TIMEOUT,
+    );
+    const send = (event) => ws.send(JSON.stringify(event));
+
+    ws.onopen = () => {
+      send({
+        type: "session.update",
+        session: {
+          type: "realtime",
+          output_modalities: ["audio"],
+          instructions: INSTRUCTIONS,
+          audio: {
+            output: { voice: VOICE, format: { type: "audio/pcm", rate: RATE } },
+          },
+        },
+      });
+      send({
+        type: "conversation.item.create",
+        item: {
+          type: "message",
+          role: "user",
+          content: [{ type: "input_text", text: input }],
+        },
+      });
+      send({ type: "response.create" });
+    };
+
+    ws.onmessage = ({ data }) => {
+      const event = JSON.parse(data);
+      if (event.type === "response.output_audio.delta") {
+        chunks.push(Buffer.from(event.delta, "base64"));
+      } else if (event.type === "error") {
+        const { code, message } = event.error ?? {};
+        // Running out of credit isn't something waiting fixes.
+        if (/insufficient_quota|credit_balance_exhausted/.test(`${code} ${message}`)) {
+          finish(
+            new Error(
+              "OpenAI account is out of credit. Add some at " +
+                "https://platform.openai.com/settings/organization/billing/ and rerun.",
+            ),
+          );
+        } else {
+          finish(new RetryableError(`OpenAI Realtime error: ${code}: ${message}`));
+        }
+      } else if (event.type === "response.done") {
+        const { status, status_details } = event.response;
+        // "incomplete" still has audio, and checkTake judges whether it's enough.
+        if (status === "completed" || status === "incomplete") {
+          const raw = Buffer.concat(chunks);
+          finish(null, new Int16Array(raw.buffer, raw.byteOffset, raw.length >> 1).slice());
+        } else {
+          finish(
+            new RetryableError(
+              `OpenAI Realtime response ${status}: ${JSON.stringify(status_details)}`,
+            ),
+          );
+        }
+      }
+    };
+
+    ws.onerror = (e) =>
+      finish(new RetryableError(`Realtime connection failed: ${e.message ?? e.type}`));
+    ws.onclose = ({ code, reason }) =>
+      finish(new RetryableError(`Realtime connection closed (${code}) ${reason}`));
+  });
+
 // Emoji are left out of what's sent to be read: the voice either skips them
 // or names them ("folded hands"), and neither helps. They stay in the text the
 // timings are made against, where they just never get matched.
 const EMOJI = /[\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}\u{FE0F}\u{200D}]/gu;
 
-const speak = async (input) => {
-  const res = await openai("audio/speech", () =>
-    JSON.stringify({
-      model: MODEL,
-      voice: VOICE,
-      input: input.replace(EMOJI, "").replace(/\s+([.!?,;:])/g, "$1"),
-      response_format: "mp3",
-      // Only the gpt-4o TTS models take a direction on how to read.
-      ...(MODEL.startsWith("gpt-") ? { instructions: INSTRUCTIONS } : {}),
-    }),
-  );
-  return Buffer.from(await res.arrayBuffer());
+/** `input` read aloud, retrying with backoff when the connection or response fails. */
+const speak = async (input, attempt = 1) => {
+  try {
+    return await speakOnce(input.replace(EMOJI, "").replace(/\s+([.!?,;:])/g, "$1"));
+  } catch (err) {
+    if (!(err instanceof RetryableError) || attempt >= 5) throw err;
+    await new Promise((r) => setTimeout(r, 2 ** attempt * 1000));
+    return speak(input, attempt + 1);
+  }
 };
 
 // The transcription endpoint takes files up to 25 MB.
@@ -622,7 +711,7 @@ const checkTake = (text, heard) => {
 const recordPiece = async (piece, label) => {
   let best = null;
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const decoded = decode(await speak(piece.text));
+    const decoded = await speak(piece.text);
     const found = findSpeech(decoded);
     const from = found ? Math.max(0, Math.floor((found.start - KEEP_BEFORE) * RATE)) : 0;
     const to = found

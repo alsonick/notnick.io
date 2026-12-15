@@ -1,86 +1,86 @@
 {
   "blog/reflecting-on-2025": {
-    "hash": "3d1662843d04e4d5",
-    "duration": 119,
+    "hash": "24a18bed138382b3",
+    "duration": 132,
     "src": "/audio/blog/reflecting-on-2025.mp3",
     "timings": "/audio/blog/reflecting-on-2025.json",
-    "timingsFor": "3d1662843d04e4d5"
+    "timingsFor": "24a18bed138382b3"
   },
   "blog/cutting-sugar-from-my-diet": {
-    "hash": "9433458f26bd2dd7",
-    "duration": 116,
+    "hash": "b487f3dc85aa7168",
+    "duration": 127,
     "src": "/audio/blog/cutting-sugar-from-my-diet.mp3",
     "timings": "/audio/blog/cutting-sugar-from-my-diet.json",
-    "timingsFor": "9433458f26bd2dd7"
+    "timingsFor": "b487f3dc85aa7168"
   },
   "blog/how-i-learn-programming": {
-    "hash": "11eb9171e918ddd1",
-    "duration": 133,
+    "hash": "3674d7f0870d6e84",
+    "duration": 146,
     "src": "/audio/blog/how-i-learn-programming.mp3",
     "timings": "/audio/blog/how-i-learn-programming.json",
-    "timingsFor": "11eb9171e918ddd1"
+    "timingsFor": "3674d7f0870d6e84"
   },
   "blog/how-i-wake-up-at-5am": {
-    "hash": "dddc1b9a8727f2ad",
-    "duration": 154,
+    "hash": "b68bb24b56b08e4f",
+    "duration": 174,
     "src": "/audio/blog/how-i-wake-up-at-5am.mp3",
     "timings": "/audio/blog/how-i-wake-up-at-5am.json",
-    "timingsFor": "dddc1b9a8727f2ad"
+    "timingsFor": "b68bb24b56b08e4f"
   },
   "blog/thoughts-on-artificial-intelligence": {
-    "hash": "6db0cf9590101fd6",
-    "duration": 166,
+    "hash": "c82366fdeead744a",
+    "duration": 155,
     "src": "/audio/blog/thoughts-on-artificial-intelligence.mp3",
     "timings": "/audio/blog/thoughts-on-artificial-intelligence.json",
-    "timingsFor": "6db0cf9590101fd6"
+    "timingsFor": "c82366fdeead744a"
   },
   "blog/the-tailwindcss-situation": {
-    "hash": "d89d908c83a7af73",
-    "duration": 208,
+    "hash": "e7fec654321ba314",
+    "duration": 201,
     "src": "/audio/blog/the-tailwindcss-situation.mp3",
     "timings": "/audio/blog/the-tailwindcss-situation.json",
-    "timingsFor": "d89d908c83a7af73"
+    "timingsFor": "e7fec654321ba314"
   },
   "blog/plans-for-the-summer-break": {
-    "hash": "17d43010201ee4cb",
-    "duration": 196,
+    "hash": "0b7c2e999b087401",
+    "duration": 206,
     "src": "/audio/blog/plans-for-the-summer-break.mp3",
     "timings": "/audio/blog/plans-for-the-summer-break.json",
-    "timingsFor": "17d43010201ee4cb"
+    "timingsFor": "0b7c2e999b087401"
   },
   "blog/reflecting-on-2022": {
-    "hash": "41c04f54bd92c9f5",
-    "duration": 81,
+    "hash": "692ac4dd48b3dd4d",
+    "duration": 88,
     "src": "/audio/blog/reflecting-on-2022.mp3",
     "timings": "/audio/blog/reflecting-on-2022.json",
-    "timingsFor": "41c04f54bd92c9f5"
+    "timingsFor": "692ac4dd48b3dd4d"
   },
   "blog/reflecting-on-2024": {
-    "hash": "f3e584b1e377acd2",
-    "duration": 80,
+    "hash": "f6c30a9a26bf3ea6",
+    "duration": 83,
     "src": "/audio/blog/reflecting-on-2024.mp3",
     "timings": "/audio/blog/reflecting-on-2024.json",
-    "timingsFor": "f3e584b1e377acd2"
+    "timingsFor": "f6c30a9a26bf3ea6"
   },
   "blog/technologies-im-learning-in-2023": {
-    "hash": "863b5624e8d4ab65",
-    "duration": 75,
+    "hash": "bba73d4f4997f41b",
+    "duration": 81,
     "src": "/audio/blog/technologies-im-learning-in-2023.mp3",
     "timings": "/audio/blog/technologies-im-learning-in-2023.json",
-    "timingsFor": "863b5624e8d4ab65"
+    "timingsFor": "bba73d4f4997f41b"
   },
   "note/subnetting-explained-in-computer-networking": {
-    "hash": "6b976945be0ea4ca",
-    "duration": 839,
+    "hash": "dd6adc1f90f1f3e6",
+    "duration": 965,
     "src": "/audio/note/subnetting-explained-in-computer-networking.mp3",
     "timings": "/audio/note/subnetting-explained-in-computer-networking.json",
-    "timingsFor": "6b976945be0ea4ca"
+    "timingsFor": "dd6adc1f90f1f3e6"
   },
   "blog/reflecting-on-2026": {
-    "hash": "3592f1aeed2adea7",
-    "duration": 162,
+    "hash": "edcc459b7ef3c78a",
+    "duration": 160,
     "src": "/audio/blog/reflecting-on-2026.mp3",
     "timings": "/audio/blog/reflecting-on-2026.json",
-    "timingsFor": "3592f1aeed2adea7"
+    "timingsFor": "edcc459b7ef3c78a"
   }
 }
