@@ -38,8 +38,9 @@ const Credit: NextPage = () => {
           given.
         </Text>
         <br />
-        <Key>How do I give credit?</Key>
-        <br />
+        <div className="mb-1">
+          <Key>How do I give credit?</Key>
+        </div>
         <Text>
           You can give credit anywhere on the site but it&apos;s common to add
           it in the footer, here&apos;s an example:

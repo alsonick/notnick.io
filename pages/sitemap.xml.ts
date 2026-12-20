@@ -11,7 +11,6 @@ const STATIC_PATHS = [
   page.note.path,
   page.blog.path,
   page.projects.path,
-  page.talks.path,
   page.articles.path,
   page.guestbook.path,
   page.socials.path,

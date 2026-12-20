@@ -16,19 +16,6 @@ export const page = {
     path: "/note",
     link: "/note",
   },
-  talks: {
-    title: "Talks",
-    name: "talks",
-    path: "/talks",
-    link: "/talks",
-  },
-  isrc: {
-    title1: "ISRC Finder",
-    title2: "ISRC",
-    path: "/tools/yt/isrc",
-    link: "/tools/yt/isrc",
-    name: "isrc",
-  },
   branding: {
     title: "Branding",
     path: "/branding",
@@ -40,18 +27,6 @@ export const page = {
     path: "/projects",
     link: "/projects",
     name: "/projects",
-  },
-  paths: {
-    title: "Paths",
-    path: "/paths",
-    link: "/paths",
-    name: "paths",
-  },
-  components: {
-    title: "Components",
-    path: "/components",
-    link: "/components",
-    name: "components",
   },
   experience: {
     title: "Experience",
@@ -103,12 +78,6 @@ export const page = {
     title: "Credit",
     path: "/credit",
     link: "/credit",
-  },
-  feedback: {
-    lyricsTagsGenerator: {
-      name: "Lyrics Tags Generator",
-      title: "Feedback",
-    },
   },
   challenge: {
     title: "Challenge",
