@@ -14,11 +14,6 @@ export const TECHNOLOGIES: Technologies[] = [
   },
   {
     id: generateRandomId(),
-    text: "styled-components",
-    link: "https://styled-components.com/",
-  },
-  {
-    id: generateRandomId(),
     text: "TailwindCSS",
     link: "https://tailwindcss.com/",
   },
@@ -64,22 +59,22 @@ export const TECHNOLOGIES: Technologies[] = [
   },
   {
     id: generateRandomId(),
-    text: "Java",
-    link: "https://www.java.com/en/",
-  },
-  {
-    id: generateRandomId(),
     text: "Python",
     link: "https://www.python.org/",
   },
   {
     id: generateRandomId(),
-    text: "MySQL",
-    link: "https://www.mysql.com/",
+    text: "Cisco Packet Tracer",
+    link: "https://www.netacad.com/cisco-packet-tracer",
   },
   {
     id: generateRandomId(),
-    text: "Cisco Packet Tracer",
-    link: "https://www.netacad.com/cisco-packet-tracer",
+    text: "Claude Code",
+    link: "https://claude.com/product/claude-code",
+  },
+  {
+    id: generateRandomId(),
+    text: "GitHub Copilot",
+    link: "https://copilot.github.com/",
   },
 ];
